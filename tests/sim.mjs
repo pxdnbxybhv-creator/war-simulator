@@ -11,6 +11,24 @@ test('roster IDs, readable info, safe stats',()=>{
   eq(new Set(UNIT_TYPES.map(t=>t.id)).size,UNIT_TYPES.length);
   for(const u of UNIT_TYPES){ok(u.name.length>1);ok(u.description.length>6);ok(u.attackName.length>1&&u.attackDescription.length>15&&u.skillDescription.length>15);ok(u.cost>0&&u.maxHp>0&&u.range>0&&u.cooldown>0);ok(u.radius>0&&u.height>u.radius);eq(UNIT_BY_ID[u.id],u);}
 });
+test('each of the 32 units has an independent action and skill identity',()=>{
+ eq(new Set(UNIT_TYPES.flatMap(t=>[t.attackName,t.abilityName])).size,64);
+ eq(new Set(UNIT_TYPES.map(t=>t.description)).size,32);
+ eq(UNIT_BY_ID.giant.attackName,'岩拳');
+ eq(UNIT_BY_ID.golem.attackName,'晶裂重击');
+ eq(UNIT_BY_ID.oak.attackName,'巨枝横扫');
+ eq(UNIT_BY_ID.drumtower.attackName,'战鼓震击');
+ for(const t of UNIT_TYPES){
+   ok(t.attackDescription.startsWith(t.attackName+'：'),t.id+' description names own attack');
+   ok(t.attackDescription.includes('基础')&&t.skillDescription.includes('冷却'),t.id+' mechanics disclosed');
+   const s=new BattleSim(),u=s.addUnit(t.id,0,0,-.65),v=s.addUnit('giant',1,0,.65);
+   s.start();s.setPossessed(u.id);u._cd=0;u._skill=100;v._cd=100;v._skill=100;
+   s.setInput({yaw:0,attack:true});go(s,9);
+   eq(u.attackName,t.attackName);eq(u.abilityName,t.abilityName);
+   ok(s.events.some(e=>e.action==='attack'&&e.status==='hit'&&e.sourceId===u.id&&e.attackName===t.attackName),t.id+' actual attack event');
+   ok(u.lastFeedback.message.startsWith(t.attackName),t.id+' actual player feedback');
+ }
+});
 test('eras are rosters, not a power ladder',()=>{
  eq(Object.fromEntries(['classic','powder','magic','modern'].map(k=>[k,UNIT_TYPES.filter(t=>t.era===k).length])),{classic:10,powder:10,magic:10,modern:2});
  ok(UNIT_BY_ID.giant.maxHp>UNIT_BY_ID.pulse.maxHp&&UNIT_BY_ID.giant.cost>UNIT_BY_ID.pulse.cost);
@@ -201,7 +219,7 @@ test('terrain modifiers safe and gameplay-affecting',()=>{
 test('all roster signatures produce effect and expire',()=>{
  for(const t of UNIT_TYPES){const s=new BattleSim();let u=s.addUnit(t.id,0,0,-1),v=s.addUnit('giant',1,0,1); s.start();
    s.setPossessed(u.id);u.hp=u.maxHp*.6;u._cd=3;v._cd=3;s.setInput({yaw:0,ability:true});go(s,1);eq(u.skillFx.outcome,'windup',t.id+' windup');
-   go(s,5);ok(u.skillReadyIn>0,t.id+' skill cooldown');ok(s.events.some(e=>e.kind==='skill'&&e.sourceId===u.id),t.id+' event');
+   go(s,5);ok(u.skillReadyIn>0,t.id+' skill cooldown');ok(s.events.some(e=>e.kind==='skill'&&e.sourceId===u.id&&e.skillName===t.abilityName),t.id+' named skill event');
    s.setInput({});go(s,3);ok(u.skillReadyIn<t.abilityCooldown);
  }
 });

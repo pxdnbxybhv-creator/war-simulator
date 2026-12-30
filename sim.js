@@ -177,7 +177,7 @@ export class BattleSim {
   _effect(kind,u,target,team=u?.team,x=target?.x??u?.x,z=target?.z??u?.z,details={}) {
     this.events.push({id:++this._event,time:this.elapsed,kind,sourceId:u?.id??null,targetId:target?.id??null,team,
       ax:u?.x??x,az:u?.z??z,x,z,type:u?.type??null,archetype:u?._type?.archetype??null,
-      skillName:u?.abilityName??null,...details});
+      attackName:u?.attackName??null,skillName:u?.abilityName??null,...details});
   }
   _recordSource(map,target,source) {
     // Most targets receive one source per tick; allocate a set only for

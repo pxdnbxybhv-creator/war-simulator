@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {Scene} from '../vendor/three.module.min.js';
 import {UNIT_TYPES} from '../units.js';
-import {createCombatEffects} from '../effects.js';
+import {createCombatEffects,FX_IDENTITIES} from '../effects.js';
 
 const scene=new Scene(),fx=createCombatEffects(scene);
 for(const m of fx.group.children)assert(m.geometry.attributes.position.array.every(Number.isFinite));
@@ -28,5 +28,24 @@ assert.equal(fx.stats().count,0,'decorative objects must decay with time');
 fx.reset();assert.equal(fx.stats().count,0);assert.equal(fx.stats().lastId,0);seq=0;
 const e=event('skill',units[0],null);fx.update([e],units,0,()=>0);assert(fx.stats().count>0);
 fx.update([e],units,0,()=>0);assert.equal(fx.stats().processed,1);
+// Every roster id has a distinct authored profile and actually emits a distinct
+// material/shape signature at the same position/time (not just a metadata label).
+assert.deepEqual(Object.keys(FX_IDENTITIES).sort(),UNIT_TYPES.map(u=>u.id).sort());
+assert.equal(new Set(Object.values(FX_IDENTITIES).map(p=>p.motif)).size,32);
+const signatures=new Set();
+for(const def of UNIT_TYPES){
+ fx.reset();
+ const a={id:1,type:def.id,x:0,z:0,yaw:.25,team:0},b={id:2,type:'guard',x:2,z:4,yaw:0,team:1};
+ fx.update([{id:1,kind:'skill',sourceId:1,targetId:2,ax:0,az:0,x:2,z:4,team:0}], [a,b], .075,()=>0);
+ assert(fx.stats().count>0);
+ signatures.add(JSON.stringify(fx.group.children.map(m=>[m.name,m.count,Array.from(m.instanceColor.array.subarray(0,m.count*3)).map(n=>Math.round(n*1000))])));
+}
+assert.equal(signatures.size,32,'Every individual emits a unique shape/color signature');
+fx.reset();
+// HP receipts may flood the log, but must never consume the effect event quota.
+const first={id:1,kind:'skill',sourceId:1,targetId:2,ax:0,az:0,x:2,z:4,team:0};
+const receipts=Array.from({length:1024},(_,i)=>({id:i+2,kind:i%2?'heal':'damage',targetId:1}));
+fx.update([first,...receipts],units,.016,()=>0,1);
+assert.equal(fx.stats().processed,1);assert.equal(fx.stats().lastId,1025);assert(fx.stats().count>0);
 fx.dispose();assert.equal(scene.children.length,0);
-console.log('Effects: 32 units, unique glyphs, event dedupe, bounded particles, expiration, reset, disposal OK.');
+console.log('Effects: 32 individual material/shape signatures, receipt exclusion, no ground waves, event dedupe, bounded particles, reset and disposal OK.');

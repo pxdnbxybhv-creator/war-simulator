@@ -8,12 +8,26 @@ const ease=t=>1-(1-clamp(t))**3;
 const colorCache=new Map();
 const C=c=>{if(!colorCache.has(c))colorCache.set(c,new T.Color(c));return colorCache.get(c);};
 const PALE='#fff0cf', WHITE='#fff9ec', GOLD='#ffd47d', MINT='#c8ffc9', SEA='#7cf2e2', ICE='#c7f1ff', CYAN='#6cc9f2', PINK='#e7abf4', PURPLE='#944ecf', FIRE='#ff9250', EARTH='#aa8160', SMOKE='#ceb49b';
-const styles={
- guard:[GOLD,SEA],blade:['#e9c6a0','#d8f0f1'],bow:['#9fd884','#e8f39d'],giant:[GOLD,EARTH],mammoth:[ICE,'#a9b9ce'],
- spark:[FIRE,'#ffc95a'],bell:[GOLD,'#b3d8c5'],frost:[ICE,CYAN],hex:[PINK,PURPLE],
- oracle:[MINT,GOLD],pulse:[SEA,CYAN],prism:[ICE,'#8b9ee8']
+// Each individual keeps its own visual language, independently of its gameplay
+// archetype. Palette, motif, trail and rhythm are cosmetic only.
+const identityRows={
+ guard:[GOLD,SEA,'brass-ward','spark'], blade:['#f4e1c1','#edac82','ivory-sweep','spark'], bow:['#9fd884','#e8f39d','leaf-imprint','petal'],
+ giant:['#c18c60','#e2c294','quarry-chips','spark'], mammoth:[ICE,'#a9b9ce','hoarfrost-dust','spark'],
+ spark:[FIRE,'#ffc95a','saffron-sparks','spark'], bell:[GOLD,'#b3d8c5','mist-chimes','spark'], frost:[ICE,CYAN,'ice-spires','spark'],
+ hex:[PINK,PURPLE,'violet-crescent','petal'], oracle:[MINT,GOLD,'star-blessing','spark'], pulse:[SEA,CYAN,'aqua-fragments','spark'],
+ prism:[ICE,'#8b9ee8','sky-mirror-ward','spark'],
+ sentinel:['#e2c38b','#8c997a','antique-shield','spark'], skater:['#ffc08a','#fff0d2','swallow-flick','petal'], horn:['#edbf7f','#b68553','bronze-overtones','spark'],
+ oak:['#9bbb70','#c99854','autumn-leaves','petal'], ibex:['#e6e0ce','#b4a08d','scree-frost','spark'],
+ cinder:['#ff947e','#f4c0bd','coral-parasol','petal'], lantern:['#ffc76a','#e88e4c','amber-lantern','spark'],
+ ribbon:['#eca7d5','#f2cc9d','silk-ribbons','petal'], drumtower:['#e5ab61','#c26f5d','festival-confetti','petal'],
+ flint:['#ffad50','#f2e0b7','ember-step','spark'], smokesuit:['#b8c0b4','#808e88','smoke-brass','spark'], gong:['#ffd37a','#eee2ad','golden-overtones','spark'],
+ firebird:['#ffb34c','#e78449','paper-phoenix','petal'], thorn:['#d4a3c2','#9b685f','bramble-blossom','petal'],
+ sage:['#88ddd4','#d2f2da','tidal-jewels','spark'], mirror:['#d9d1f4','#aaa4de','silver-reflections','spark'],
+ wisp:['#c4eaff','#c5b6f3','moon-filaments','petal'], golem:['#77efd5','#bde8f3','glassy-prisms','spark'],
+ elk:['#cbdaf0','#a4c1de','silver-branch','petal'], eclipse:['#ad88d4','#5a3677','shadow-crescent','petal']
 };
-
+export const FX_IDENTITIES=Object.freeze(Object.fromEntries(Object.entries(identityRows).map(([id,[main,accent,motif,trail]])=>
+ [id,Object.freeze({main,accent,motif,trail})])));
 // Small authored motifs float at the figure's torso; no ground decals or waves.
 function glyphGeometry(kind){
  const p=[],idx=[];
@@ -193,54 +207,117 @@ export function createCombatEffects(scene){
    add('slash',{x,y,z,rx:-.35,ry:yaw+.31,rz:-.34,spin:-4.8,s,life:big?.25:.20,grow:.22,color:c,opacity:.94,end:.68,priority});
    flash(x+Math.sin(yaw)*.22,y,z+Math.cos(yaw)*.22,big?.62:.36,WHITE,priority);
  }
- function frost(x,y,z,size,priority,n=8){
-   flash(x,y+.04,z,Math.min(.83,size*.55),ICE,priority);
+ function frost(x,y,z,size,priority,n=8,main=ICE,accent=CYAN,snow=true){
+   flash(x,y+.04,z,Math.min(.83,size*.55),main,priority);
    for(let j=0;j<n;j++){
     const a=j*TAU/n+rand()*.45,r=size*.28*rand();
     add('spark',{x:x+Math.cos(a)*r,y:y-.22+rand()*.5,z:z+Math.sin(a)*r,life:.42+rand()*.36,
       vx:Math.cos(a)*1.15,vz:Math.sin(a)*1.15,vy:.55+rand()*1.3,gravity:1.9,
-      s:.13+rand()*.12,sy:2.05+rand()*1.0,sz:.72,rx:(rand()-.5)*.7,ry:rand()*TAU,spin:.6,end:.16,priority,color:j%3?ICE:CYAN});
+      s:.13+rand()*.12,sy:2.05+rand()*1.0,sz:.72,rx:(rand()-.5)*.7,ry:rand()*TAU,spin:.6,end:.16,priority,color:j%3?main:accent});
    }
-   if(n>5)add('snow',{x,y:y+.38,z,s:.48+size*.12,life:.69,rx:.31,ry:rand()*TAU,rz:rand()*TAU,spin:.46,vy:.32,color:ICE,opacity:.85,end:.45,priority});
+   if(snow&&n>5)add('snow',{x,y:y+.38,z,s:.48+size*.12,life:.69,rx:.31,ry:rand()*TAU,rz:rand()*TAU,spin:.46,vy:.32,color:main,opacity:.85,end:.45,priority});
  }
- function stars(x,y,z,size,priority,n){
-   flash(x,y,z,.36+size*.12,GOLD,priority);
+ function stars(x,y,z,size,priority,n,main=MINT,accent=GOLD){
+   flash(x,y,z,.36+size*.12,accent,priority);
    for(let j=0;j<n;j++){
     const a=j*TAU/n,r=Math.min(1.1,size)*(.25+rand()*.42);
     add('cross',{x:x+Math.cos(a)*r,y:y-.25+rand()*.48,z:z+Math.sin(a)*r,life:.56+rand()*.32,
-      vy:.78+rand()*.7,s:.18+rand()*.11,ry:a,spin:.68,end:.42,color:j%2?GOLD:MINT,priority});
+      vy:.78+rand()*.7,s:.18+rand()*.11,ry:a,spin:.68,end:.42,color:j%2?accent:main,priority});
    }
  }
- function curse(x,y,z,size,priority){
-   flash(x,y,z,.37+Math.min(size,1.6)*.14,PURPLE,priority);
-   add('slash',{x,y:y+.34,z,life:.61,s:.52+size*.12,ry:rand()*.7,rz:-.6,vy:.19,spin:.58,color:PINK,grow:.09,end:.49,opacity:.89,priority});
-   petals(x,y,z,PURPLE,7,priority,.82);
-   grains(x,y,z,PINK,6,1.7,.10,priority);
+ function curse(x,y,z,size,priority,main=PINK,accent=PURPLE){
+   flash(x,y,z,.37+Math.min(size,1.6)*.14,accent,priority);
+   add('slash',{x,y:y+.34,z,life:.61,s:.52+size*.12,ry:rand()*.7,rz:-.6,vy:.19,spin:.58,color:main,grow:.09,end:.49,opacity:.89,priority});
+   petals(x,y,z,accent,7,priority,.82);
+   grains(x,y,z,main,6,1.7,.10,priority);
  }
- function shield(x,y,z,size,priority,broad=false,yaw=0){
+ function shield(x,y,z,size,priority,broad=false,yaw=0,main=ICE,accent=GOLD){
    const s=broad?.64:.49,n=broad?3:1;
    for(let i=0;i<n;i++){
     const a=yaw+(i-(n-1)*.5)*1.27,d=.50+size*.11;
     add('shield',{x:x+Math.sin(a)*d,y:y+.12,z:z+Math.cos(a)*d,ry:a,life:.67+rand()*.16,vy:.19,
-      s,color:i%2?GOLD:ICE,priority,opacity:.84,grow:.12,end:.79});
+      s,color:i%2?accent:main,priority,opacity:.84,grow:.12,end:.79});
    }
-   flash(x,y,z,.43+size*.11,SEA,priority);
-   grains(x,y,z,ICE,broad?10:6,1.65,.09,priority);
+   flash(x,y,z,.43+size*.11,main,priority);
+   grains(x,y,z,accent,broad?10:6,1.65,.09,priority);
  }
- function fireworks(x,y,z,priority,big=false){
-   flash(x,y,z,big?.91:.49,FIRE,priority);
+ function fireworks(x,y,z,priority,big=false,main=FIRE,accent=GOLD){
+   flash(x,y,z,big?.91:.49,main,priority);
    const count=big?23:9;
    for(let j=0;j<count;j++){
     const a=rand()*TAU,lat=(rand()-.5)*2.0,speed=1.6+rand()*(big?3.1:1.8);
     add(j%4?'spark':'petal',{x,y,z,vx:Math.cos(a)*speed,vz:Math.sin(a)*speed,vy:Math.sin(lat)*speed+.95,gravity:3.7,
       s:.09+rand()*.095,sy:j%4?2.4+rand()*1.0:1.6,sz:.69,life:.34+rand()*.30,rx:rand()*TAU,ry:rand()*TAU,rz:rand()*TAU,
-      spin:3.6*(rand()-.5),end:.12,color:[GOLD,WHITE,FIRE,'#ef8eb4','#e9b3e6'][j%5],priority,align:j%4!==0});
+      spin:3.6*(rand()-.5),end:.12,color:[accent,WHITE,main,accent,main][j%5],priority,align:j%4!==0});
    }
+ }
+ // Earth chunks have a compact angular profile, contrasting with ice spears.
+ function chips(x,y,z,main,accent,n,priority,crystal=false){
+   for(let i=0;i<n;i++){
+     const a=i*TAU/n+rand()*.36, speed=.66+rand()*1.3;
+     add('spark',{x:x+Math.cos(a)*.16,y:y+.1,z:z+Math.sin(a)*.16,
+       vx:Math.cos(a)*speed,vz:Math.sin(a)*speed,vy:.8+rand()*2.0,gravity:4.8,
+       s:.10+rand()*(crystal?.07:.14),sy:crystal?2.5+rand()*.8:.65+rand()*.35,sz:crystal?.65:.9,
+       life:.38+rand()*.34,rx:rand()*.8,ry:rand()*TAU,rz:rand()*TAU,spin:1.4+rand(),end:.25,
+       color:i%3?main:accent,priority,opacity:crystal?.88:.95});
+   }
+ }
+ function feathers(x,y,z,main,accent,n,priority,yaw=0,slender=2,pace=1){
+   for(let j=0;j<n;j++){
+     const a=yaw+(rand()-.5)*1.75+(j%2?0:Math.PI),h=.35+rand()*.60;
+     add('petal',{x:x+Math.sin(a)*.21,y:y+(rand()-.5)*.22,z:z+Math.cos(a)*.21,
+       vx:Math.sin(a)*pace*(h+rand()),vz:Math.cos(a)*pace*(h+rand()),vy:.25+rand()*1.0,gravity:.7,
+       life:.38+rand()*.35,s:.13+rand()*.08,sy:slender,sz:.63,rx:(rand()-.5)*1.2,ry:a,rz:-.7+rand()*1.4,
+       spin:(rand()-.5)*4,spinY:1.2,end:.22,color:j%2?main:accent,priority});
+   }
+ }
+ function individualSkill(id,g){
+   const {sx,sy,sz,fy,body,main,accent,priority,yaw,srcEye,ax,ay,az,x,y,z,uh}=g;
+   const stream=kind=>arc(ax,ay+uh*.57,az,x,y,z,main,accent,kind,priority);
+   const frontX=sx+Math.sin(yaw)*.80, frontZ=sz+Math.cos(yaw)*.80;
+   // All twenty variant identities intentionally substitute their own signature,
+   // rather than stacking extra versions of their archetype's burst.
+   switch(id){
+    case 'sentinel':shield(sx,fy,sz,1.25,priority,false,yaw,main,accent);chips(frontX,fy-.17,frontZ,main,accent,4,priority);break;
+    case 'skater':if(!srcEye)swish(frontX,body,frontZ,yaw,main,priority);
+      feathers(frontX,fy,frontZ,main,accent,12,priority,yaw,2.1,1.85);break;
+    case 'horn':shield(sx,fy,sz,1.18,priority,true,yaw,main,accent);
+      grains(sx,fy+.17,sz,main,7,1.58,.10,priority);break;
+    case 'oak':petals(sx,sy+.92,sz,main,13,priority,1.0);feathers(sx,sy+.72,sz,main,accent,8,priority,yaw,1.28,1.30);
+      chips(sx,sy+.24,sz,'#7f6547',accent,4,priority);break;
+    case 'ibex':clouds(sx,sy,sz,4,.37,priority);chips(sx,sy+.26,sz,accent,'#99846b',9,priority);frost(sx,sy+.48,sz,.74,priority,6,main,accent,false);break;
+    case 'cinder':stream('petal');fireworks(x,fy,z,priority,true,main,accent);break;
+    case 'lantern':flash(sx,fy+.22,sz,.78,main,priority);stars(sx,fy,sz,.9,priority,4,main,accent);
+      petals(sx,fy,sz,accent,9,priority,.53);break;
+    case 'ribbon':stream('petal');feathers(x,fy,z,main,accent,12,priority,yaw,3.2,1.85);break;
+    case 'drumtower':flash(sx,sy+.58,sz,.64,main,priority);fireworks(sx,sy+.67,sz,priority,false,main,accent);
+      feathers(sx,sy+.45,sz,main,accent,9,priority,yaw,1.25,1.50);clouds(sx,sy,sz,4,.49,priority);break;
+    case 'flint':if(!srcEye)swish(frontX,body,frontZ,yaw,main,priority);
+      grains(frontX,fy-.1,frontZ,main,12,2.90,.11,priority);flash(frontX,fy-.14,frontZ,.58,accent,priority);break;
+    case 'smokesuit':clouds(sx,fy-.36,sz,11,.30,priority);shield(sx,fy,sz,1.0,priority,false,yaw,main,accent);break;
+    case 'gong':shield(sx,fy,sz,1.10,priority,false,yaw,main,accent);
+      grains(sx,fy,sz,main,13,2.10,.105,priority);stars(sx,fy+.20,sz,.7,priority,3,main,accent);break;
+    case 'firebird':stream('petal');feathers(x,fy,z,main,accent,13,priority,yaw,2.1,1.5);
+      flash(x,fy,z,.62,main,priority);grains(x,fy,z,accent,7,2.5,.11,priority);break;
+    case 'thorn':stream('petal');chips(x,fy-.13,z,accent,'#77975f',7,priority,true);
+      petals(x,fy, z,main,10,priority,.74);break;
+    case 'sage':stars(sx,fy,sz,.84,priority,5,main,accent);chips(sx,fy,sz,main,accent,10,priority,true);break;
+    case 'mirror':shield(sx,fy,sz,1.1,priority,true,yaw,main,accent);chips(sx,fy,sz,main,accent,8,priority,true);break;
+    case 'wisp':if(!srcEye)swish(frontX,body,frontZ,yaw,main,priority);
+      feathers(frontX,fy,frontZ,main,accent,10,priority,yaw,2.55,1.25);flash(frontX,fy+.17,frontZ,.39,accent,priority);break;
+    case 'golem':chips(sx,sy+.39,sz,main,accent,21,priority,true);flash(sx,sy+.59,sz,.72,accent,priority);break;
+    case 'elk':frost(sx,sy+.68,sz,1.12,priority,7,main,accent,false);feathers(sx,sy+.59,sz,main,accent,10,priority,yaw,1.7,1.02);break;
+    case 'eclipse':stream('petal');curse(sx,fy,sz,1.36,priority,main,accent);
+      add('slash',{x:sx,y:fy+.31,z:sz,s:.63,life:.55,ry:yaw+.7,rz:2.25,spin:-.42,color:'#dbb4dc',opacity:.64,end:.44,priority});break;
+    default:return false;
+   }
+   return true;
  }
  function handle(e,map,H,possessed,priority){
    const u=map.get(e.sourceId),v=map.get(e.targetId);
    const def=UNIT_BY_ID[u?.type]||UNIT_BY_ID[e.type]||{},target=UNIT_BY_ID[v?.type]||{};
-   const style=e.archetype||def.archetype||u?.type||'blade',[main,accent]=styles[style]||styles.blade;
+   const style=e.archetype||def.archetype||u?.type||'blade',id=def.id||e.type||u?.type||style;
+   const {main,accent,trail}=FX_IDENTITIES[id]||FX_IDENTITIES[style]||FX_IDENTITIES.blade;
    const ax=Number.isFinite(e.ax)?e.ax:(u?.x??e.x),az=Number.isFinite(e.az)?e.az:(u?.z??e.z);
    const x=Number.isFinite(e.x)?e.x:(v?.x??ax),z=Number.isFinite(e.z)?e.z:(v?.z??az);
    if(![ax,az,x,z].every(Number.isFinite))return;
@@ -250,7 +327,7 @@ export function createCombatEffects(scene){
    if(e.kind==='windup'){
      if(srcEye&&e.action==='ability')petals(ax+Math.sin(yaw)*1.0,ay+.42,az+Math.cos(yaw)*1.0,main,4,priority,.40);
    }else if(e.kind==='skill'&&e.status==='miss'&&!selfSkill){
-     arc(ax,ay+uh*.55,az,x,ty+.64,z,main,accent,style==='bow'?'petal':'spark',priority);petals(x,ty+.53,z,main,3,priority,.50);
+     arc(ax,ay+uh*.55,az,x,ty+.64,z,main,accent,trail,priority);petals(x,ty+.53,z,main,3,priority,.50);
    }else if(e.kind==='skill'&&e.status==='no-injury'){
      // Accepted but nothing to restore; don't pretend there was a healing burst.
      petals(ax,srcEye?ay+.44:ay+.68,az,GOLD,3,priority,.34);
@@ -258,20 +335,20 @@ export function createCombatEffects(scene){
      // Keep bright energy at the character/contact point; each skill has its own 3-D silhouette.
      const sx=selfSkill?ax:x,sz=selfSkill?az:z,sy=selfSkill?ay:ty,body=sy+(selfSkill?uh:vh)*.57;
      const fy=(selfSkill&&srcEye)||(!selfSkill&&tarEye)?sy+.46:body;
-     switch(style){
-      case 'guard':shield(sx,fy,sz,1.15,priority,false,yaw);break;
-      case 'blade':{const xx=sx+Math.sin(yaw)*.89,zz=sz+Math.cos(yaw)*.89;if(!srcEye)swish(xx,body,zz,yaw,WHITE,priority,true);
-       petals(xx,fy,zz,accent,9,priority,1.05);grains(xx,fy,zz,GOLD,7,2.8,.09,priority);break;}
-      case 'giant':clouds(sx,sy,sz,11,.58,priority);grains(sx,sy+.34,sz,GOLD,18,3.8,.15,priority);flash(sx,sy+.49,sz,.86,GOLD,priority);break;
-      case 'mammoth':clouds(sx,sy,sz,6,.42,priority);frost(sx,sy+.62,sz,1.5,priority,14);break;
+     if(!individualSkill(id,{sx,sy,sz,fy,body,main,accent,priority,yaw,srcEye,ax,ay,az,x,y,z,uh}))switch(style){
+      case 'guard':shield(sx,fy,sz,1.15,priority,false,yaw,accent,main);break;
+      case 'blade':{const xx=sx+Math.sin(yaw)*.89,zz=sz+Math.cos(yaw)*.89;if(!srcEye)swish(xx,body,zz,yaw,main,priority,true);
+       petals(xx,fy,zz,accent,9,priority,1.05);grains(xx,fy,zz,main,7,2.8,.09,priority);break;}
+      case 'giant':clouds(sx,sy,sz,8,.55,priority);chips(sx,sy+.28,sz,main,accent,17,priority);flash(sx,sy+.45,sz,.68,accent,priority);break;
+      case 'mammoth':clouds(sx,sy,sz,6,.42,priority);frost(sx,sy+.62,sz,1.5,priority,14,main,accent);break;
       case 'bow':arc(ax,ay+uh*.58,az,x,y,z,main,accent,'petal',priority);petals(x,y,z,main,13,priority,1.05);flash(x,y,z,.57,accent,priority);break;
-      case 'spark':arc(ax,ay+uh*.58,az,x,y,z,main,accent,'spark',priority);fireworks(x,fy,z,priority,true);break;
+      case 'spark':arc(ax,ay+uh*.58,az,x,y,z,main,accent,'spark',priority);fireworks(x,fy,z,priority,true,main,accent);break;
       case 'bell':clouds(sx,sy,sz,8,.47,priority);shield(sx,fy,sz,1.35,priority,true,yaw);petals(sx,fy,sz,GOLD,9,priority,.76);break;
-      case 'frost':arc(ax,ay+uh*.58,az,x,y,z,main,accent,'spark',priority);frost(sx,fy,sz,1.5,priority,13);break;
-      case 'hex':arc(ax,ay+uh*.61,az,x,y,z,main,accent,'petal',priority);curse(sx,fy,sz,1.3,priority);break;
-      case 'oracle':stars(sx,fy,sz,1.45,priority,6);petals(sx,fy,sz,GOLD,8,priority,.77);break;
-      case 'pulse':arc(ax,ay+uh*.62,az,x,y,z,main,accent,'spark',priority);flash(x,fy,z,.65,SEA,priority);grains(x,fy,z,CYAN,18,4.0,.12,priority);break;
-      case 'prism':shield(sx,fy,sz,1.5,priority,true,yaw);grains(sx,fy,sz,accent,10,2.1,.105,priority);break;
+      case 'frost':arc(ax,ay+uh*.58,az,x,y,z,main,accent,'spark',priority);frost(sx,fy,sz,1.5,priority,13,main,accent);break;
+      case 'hex':arc(ax,ay+uh*.61,az,x,y,z,main,accent,'petal',priority);curse(sx,fy,sz,1.3,priority,main,accent);break;
+      case 'oracle':stars(sx,fy,sz,1.45,priority,6,main,accent);petals(sx,fy,sz,GOLD,8,priority,.77);break;
+      case 'pulse':arc(ax,ay+uh*.62,az,x,y,z,main,accent,'spark',priority);flash(x,fy,z,.65,main,priority);grains(x,fy,z,accent,18,4.0,.12,priority);break;
+      case 'prism':shield(sx,fy,sz,1.5,priority,true,yaw,main,accent);grains(sx,fy,sz,accent,10,2.1,.105,priority);break;
       default:flash(sx,fy,sz,.46,accent,priority);
      }
      if(def.rider==='mend')add('cross',{x:ax,y:srcEye?ay+.4:ay+uh*.75,z:az,life:.59,s:.27,vy:.61,color:MINT,priority,end:.46});
@@ -283,18 +360,26 @@ export function createCombatEffects(scene){
      const yy=tarEye?base+.55:hit?y:base+uh*.46;
      if(style==='giant'||style==='mammoth'){
        if(!srcEye&&!tarEye)swish(xx,yy,zz,yaw,main,priority,true);
-       if(hit){clouds(xx,base,zz,4,.34,priority);grains(xx,yy,zz,main,7,2.65,.12,priority);flash(xx,yy,zz,.48,main,priority);}
+       if(hit){
+         if(id==='oak')petals(xx,base+.45,zz,main,7,priority,.74);
+         else if(id==='golem')chips(xx,yy-.22,zz,main,accent,8,priority,true);
+         else if(id==='drumtower')feathers(xx,yy,zz,main,accent,7,priority,yaw,1.3,1.1);
+         else if(id==='giant'||id==='ibex'){clouds(xx,base,zz,3,.30,priority);chips(xx,yy-.15,zz,main,accent,7,priority);}
+         else if(id==='elk')feathers(xx,yy,zz,main,accent,8,priority,yaw,1.7,1.0);
+         else {clouds(xx,base,zz,4,.34,priority);grains(xx,yy,zz,main,7,2.65,.12,priority);}
+         flash(xx,yy,zz,.40,main,priority);
+       }
      }else{
        if(!srcEye&&!tarEye)swish(hit?mix(ax,xx,.67):xx,yy,hit?mix(az,zz,.67):zz,yaw,main,priority);
-       if(hit){grains(xx,yy,zz,GOLD,6,2.6,.092,priority);if(!tarEye)flash(xx,yy,zz,.31,GOLD,priority);}
+       if(hit){if(id==='skater'||id==='wisp')feathers(xx,yy,zz,main,accent,5,priority,yaw,2.1,1.0);else grains(xx,yy,zz,main,6,2.6,.092,priority);if(!tarEye)flash(xx,yy,zz,.31,accent,priority);}
        else if(srcEye)grains(xx,yy,zz,main,3,1.1,.08,priority);
      }
-   }else if(e.kind==='bloom'){arc(ax,ay+uh*.55,az,x,y,z,main,accent,'spark',priority);fireworks(x,tarEye?ty+.53:y,z,priority);}
-   else if(e.kind==='frost'){arc(ax,ay+uh*.55,az,x,y,z,ICE,CYAN,'spark',priority);frost(x,tarEye?ty+.55:y,z,.72,priority,5);}
-   else if(e.kind==='hex'){arc(ax,ay+uh*.55,az,x,y,z,PINK,PURPLE,'petal',priority);petals(x,tarEye?ty+.55:y,z,PINK,4,priority,.58);grains(x,y,z,PURPLE,4,1.0,.08,priority);}
-   else if(e.kind==='mend'){arc(ax,ay+uh*.58,az,x,y,z,MINT,GOLD,'spark',priority);stars(x,tarEye?ty+.42:y,z,.65,priority,3);}
+   }else if(e.kind==='bloom'){arc(ax,ay+uh*.55,az,x,y,z,main,accent,'spark',priority);fireworks(x,tarEye?ty+.53:y,z,priority,false,main,accent);}
+   else if(e.kind==='frost'){arc(ax,ay+uh*.55,az,x,y,z,ICE,CYAN,'spark',priority);frost(x,tarEye?ty+.55:y,z,.72,priority,5,main,accent);}
+   else if(e.kind==='hex'){arc(ax,ay+uh*.55,az,x,y,z,main,accent,trail,priority);petals(x,tarEye?ty+.55:y,z,main,4,priority,.58);grains(x,y,z,accent,4,1.0,.08,priority);}
+   else if(e.kind==='mend'){arc(ax,ay+uh*.58,az,x,y,z,main,accent,trail,priority);stars(x,tarEye?ty+.42:y,z,.65,priority,3,main,accent);}
    else if(e.kind==='arc'){
-     const kind=style==='bow'?'petal':'spark';arc(ax,ay+uh*.60,az,x,y,z,main,accent,kind,priority);
+     const kind=trail;arc(ax,ay+uh*.60,az,x,y,z,main,accent,kind,priority);
      if(kind==='petal')petals(x,y,z,main,4,priority,.63);else grains(x,tarEye?ty+.51:y,z,main,5,2.05,.085,priority);
      if(!tarEye)flash(x,y,z,.25,main,priority);
    }else if(e.kind==='out'){
@@ -312,7 +397,7 @@ export function createCombatEffects(scene){
      const H=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?y:0;};
      let cap=64,selected=[];
      for(let i=events.length-1;i>=0&&events[i].id>lastId;i--){
-       const e=events[i];let rank=e.sourceId===possessedId||e.targetId===possessedId?3:e.kind==='skill'?2:e.kind==='out'||e.kind==='mend'?1:0;
+       const e=events[i];if(e.kind==='damage'||e.kind==='heal'||e.kind==='order')continue;let rank=e.sourceId===possessedId||e.targetId===possessedId?3:e.kind==='skill'?2:e.kind==='out'||e.kind==='mend'?1:0;
        // Null possession isn't a source or target. Fix null order/out status ranking.
        if(possessedId==null)rank=e.kind==='skill'?2:e.kind==='out'||e.kind==='mend'?1:0;
        selected.push([rank,e]);
