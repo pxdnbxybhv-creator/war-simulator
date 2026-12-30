@@ -383,3 +383,14 @@
  .w-ui button,.w-health em,.w-setting-row>i,.w-setting-row>i:before,.w-settings-btn svg,.w-toast{transition:none}
  .w-ui button.w-down,.w-ui button:active{transform:none;filter:brightness(.96)}
 }
+/* Short landscape: keep clear/reset above the collapsible deployment toolbar. */
+@media(max-height:490px) and (orientation:landscape){
+ .w-ui[data-phase=setup] .w-actions{bottom:calc(var(--w-bot) + 188px)}
+}
+/* The one-line range legend occupies the first HUD row; feedback has its own row. */
+.w-in-body .w-feedback{top:max(118px,calc(env(safe-area-inset-top) + 110px))}
+/* Possession notices have a third row, leaving both range and skill feedback clear. */
+.w-in-body .w-toast{top:max(158px,calc(env(safe-area-inset-top) + 150px));padding:5px 12px;font-size:12px}
+@media(max-width:430px){
+ .w-in-body .w-toast{top:max(177px,calc(env(safe-area-inset-top) + 169px))}
+}
