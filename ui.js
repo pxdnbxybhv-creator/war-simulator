@@ -49,6 +49,7 @@ const silhouettes = {
  prism:line('M19 2 34 11l4 14-18 12L3 25l2-15zM19 2l-8 16 9 19 9-18zm-14 8 6 8 18 1 5-8M3 25l8-7m18 1 9 6'),
 };
 const unitIcon = t => svg(silhouettes[t.id]||silhouettes[t.archetype]||silhouettes[{classic:'guard',powder:'bell',magic:'hex',modern:'prism'}[t.era]]||silhouettes.guard,'0 0 40 40','w-unit-art');
+const portraitMarkup=t=>`<span class="unit-portrait" data-portrait="${esc(t.id)}" aria-hidden="true">${unitIcon(t)}</span>`;
 const button = (key,label,icon='',cls='',extra='') => '<button type="button" data-act="'+key+'" class="w-btn '+cls+'" '+extra+'>'+icon+'<span>'+label+'</span></button>';
 const pad = n => String(n).padStart(2,'0');
 const teamName = i => i===1?'红队':'蓝队';
@@ -62,14 +63,14 @@ export function createUI(root, handlers={}) {
   const last = new Map(), by = sel => root.querySelector(sel);
   const activePresses = new Map(), panelAnimations = new WeakMap(), buttonAnimations=new WeakMap();
   const reduce=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let state={}, era=null, folded=false, help=false, previousPhase='', previousMode='', toastTimer=0, detailsOpen=window.innerWidth>=740, detailPhase='setup', settings=false, settingsCloseTimer=0;
+  let state={}, era=null, folded=false, help=false, previousPhase='', previousMode='', toastTimer=0, detailsOpen=false, detailPhase='setup', settings=false, settingsCloseTimer=0;
   root.classList.add('w-ui');
   const bind = (key, fn, value) => { if(last.has(key)&&Object.is(last.get(key),value))return; last.set(key,value); fn(value); };
   const txt=(el,key,v)=>bind(key,x=>{el.textContent=x;},v);
   const press=(el,v)=>{const n=String(!!v);if(el.getAttribute('aria-pressed')!==n)el.setAttribute('aria-pressed',n);};
   root.innerHTML=`
     <header class="w-mast">
-      <div class="w-brand"><i class="w-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M6 9H26L37 20 27 30H7L17 20Z" fill="#ff8669"/><path d="M2 9H20L9 20 20 31H2L13 20Z" fill="#62d6ff"/><path d="M11 15 18 20 11 25 18 25 24 20 18 15Z" fill="#fff2d9"/></svg></i><span class="w-logo">战局</span><span class="w-label">BATTLE<br>ARENA</span></div>
+      <div class="w-brand"><i class="w-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M6 9H26L37 20 27 30H7L17 20Z" fill="#ff8669"/><path d="M2 9H20L9 20 20 31H2L13 20Z" fill="#62d6ff"/><path d="M11 15 18 20 11 25 18 25 24 20 18 15Z" fill="#fff2d9"/></svg></i><span class="w-logo">战局</span></div>
       <nav class="w-modes" aria-label="玩法">${button('mode','闯关',icons.map,'','data-value="campaign"')}${button('mode','沙盒',icons.compass,'','data-value="sandbox"')}</nav>
     </header>
     <aside class="w-operation" aria-label="关卡简报">
@@ -82,27 +83,27 @@ export function createUI(root, handlers={}) {
     <div class="w-embody"><i>${icons.person}</i><div><small>第一人称</small><b></b></div><div class="w-vitals"><div class="w-health" role="meter" aria-valuemin="0" aria-label="当前生命"><i aria-hidden="true"><em></em></i><span></span></div><span class="w-readyline"><span class="w-attack-ready"></span><span class="w-power"></span></span></div>${button('details','技能',icons.note,'w-pos-info')}${button('exitPossess','返回观战',icons.exit,'w-exit')}</div>
     <section class="w-setup" aria-label="部署单位">
       <div class="w-satchel"><div class="w-tray-head">
-        <span class="w-kicker">UNITS <em>/</em> 部署</span><div class="w-team-pick" aria-label="布置哪一方">${button('team','蓝队','','w-team0','data-value="0"')}${button('team','红队','','w-team1','data-value="1"')}</div>
+        <span class="w-kicker">部署单位</span><div class="w-team-pick" aria-label="布置哪一方">${button('team','蓝队','','w-team0','data-value="0"')}${button('team','红队','','w-team1','data-value="1"')}</div>
         <nav class="w-eras" aria-label="兵种体系">${ERAS.map(([v,n,t])=>button('era',n,'','w-e-'+v,'data-value="'+v+'" title="'+t+'"')).join('')}</nav>
         <button type="button" data-act="fold" class="w-glass w-fold" aria-label="收起或展开单位栏">${icons.fold}</button>
       </div>
       <div class="w-roll"><button type="button" data-act="rosterL" aria-label="查看之前的兵种">‹</button><div class="w-roster" aria-label="选择兵种"></div><button type="button" data-act="rosterR" aria-label="查看更多兵种">›</button></div>
-      <div class="w-caption"><i class="w-dot"></i><b></b><span></span><small class="w-stats"></small>${button('details','详细技能',icons.note,'w-info')}</div></div>
-      <div class="w-seal-wrap">${button('start','开始',icons.play,'w-seal')}<span>START BATTLE</span></div>
+      <div class="w-caption"><i class="w-dot"></i><b></b><span></span><small class="w-stats"></small>${button('details','技能详情',icons.note,'w-info')}</div></div>
+      <div class="w-seal-wrap">${button('start','开战',icons.play,'w-seal')}</div>
     </section>
     <div class="w-actions" aria-label="沙盘操作">${button('remove','移除',icons.clear)}${button('clear','清空',icons.clear)}${button('reset','重置',icons.undo)}${button('pause','暂停',icons.pause)}${button('speed','1×','','w-rate')}${button('order','移动标记',icons.flag)}${button('possess','附身',icons.person,'w-posbtn')}</div>
     <aside class="w-inspector" aria-label="单位技能详情"><header><div class="w-detail-art"></div><div class="w-detail-brand"><small class="w-detail-kind"></small><h2></h2></div><button type="button" class="w-glass" data-act="details" aria-label="关闭单位详情">${icons.x}</button></header><div class="w-detail-stats"></div><div class="w-detail-tier"></div><div class="w-detail-body"><div class="w-attack-detail"><small><i>01</i> <b>普通攻击</b></small><p></p></div><div class="w-skill-detail"><small><i>02</i> <b></b></small><p></p></div></div><small class="w-detail-hint"></small></aside>
-    <div class="w-pause-banner" hidden aria-live="polite"><i>${icons.pause}</i><div><b>已暂停</b><small>PAUSED</small></div></div>
+    <div class="w-pause-banner" hidden aria-live="polite"><i>${icons.pause}</i><div><b>已暂停</b></div></div>
     <div class="w-feedback" role="status" aria-live="polite"></div>
-    <div class="w-result" hidden><div class="w-result-paper"><div class="w-kicker">BATTLE RESULT</div><div class="w-victory-mark">${icons.flag}</div><h2></h2><p></p><div>${button('reset','再来一局',icons.undo,'w-result-reset')}${button('advance','下一关',icons.right,'w-result-advance')}</div></div></div>
+    <div class="w-result" hidden><div class="w-result-paper"><div class="w-kicker">战斗结束</div><div class="w-victory-mark">${icons.flag}</div><h2></h2><p></p><div>${button('reset','再来一局',icons.undo,'w-result-reset')}${button('advance','下一关',icons.right,'w-result-advance')}</div></div></div>
     <div class="w-help-layer" hidden><section class="w-handbook" role="dialog" aria-modal="true" aria-label="操作指南">
-      <div class="w-help-heading"><span class="w-kicker">HOW TO PLAY</span><button type="button" class="w-glass" data-act="help" aria-label="关闭指南">${icons.x}</button></div>
+      <div class="w-help-heading"><span class="w-kicker">操作提示</span><button type="button" class="w-glass" data-act="help" aria-label="关闭指南">${icons.x}</button></div>
       <h2>操作指南</h2><dl><dt>01 · 部署</dt><dd>选择单位后点击地面进行部署。闯关使用给定预算，沙盒可选择红蓝双方，自由配置。</dd>
       <dt>02 · 观战</dt><dd>鼠标拖动或单指滑动旋转，滚轮或两指捏合缩放，右键拖动或两指平移相机。开战后点击任一单位进入其第一人称。</dd>
       <dt>03 · 第一人称</dt><dd>触屏默认单指转视角、双指移动，在「手感」中可切换单双指功能。左下摇杆始终可移动，右下按键为攻击和技能。电脑：WASD 移动，右键拖动转向，左键或空格攻击，E 发动技能，V 或 Esc 退出。</dd></dl>
       <small>不同兵种有不同攻击方式和技能条件，部署前请阅读详情。</small></section></div>
     <div class="w-settings-layer" hidden><section class="w-settings-panel" role="dialog" aria-modal="true" aria-label="显示设置">
-      <header><div><small>DISPLAY</small><h2>显示设置</h2></div><button type="button" class="w-glass" data-act="settings" aria-label="关闭显示设置">${icons.x}</button></header>
+      <header><div><h2>显示设置</h2></div><button type="button" class="w-glass" data-act="settings" aria-label="关闭显示设置">${icons.x}</button></header>
       <button type="button" data-act="healthBars" class="w-setting-row" role="switch" aria-checked="true"><span><b>沙盒头顶血条</b><small>实时显示双方单位剩余生命</small></span><i aria-hidden="true"></i></button>
       <p><span class="w-setting-tip">${icons.eye}</span>挑战模式的敌方血条始终显示，不受此选项影响。第一人称视角的自身生命仍可见。</p>
     </section></div>
@@ -119,8 +120,22 @@ export function createUI(root, handlers={}) {
     for(const b of el.roster.children) b.hidden=b.dataset.era!==era;el.roster.scrollLeft=0;
   }
   const unitBtns = new Map();
-  el.roster.innerHTML=UNIT_TYPES.map(t=>`<button type="button" data-act="unit" data-value="${esc(t.id)}" data-era="${esc(t.era)}" class="w-unit w-e-${esc(t.era)}" aria-label="${esc(t.name)}，${num(t.cost)} 预算，强度 ${tierOf(t)} 级" title="${esc(t.description)}"><i>${unitIcon(t)}</i><span><b>${esc(t.name)}</b><small>${role(t.kind)} <em>·</em> ${num(t.cost)}</small></span>${rankArt(t)}</button>`).join('');
+  el.roster.innerHTML=UNIT_TYPES.map(t=>`<button type="button" data-act="unit" data-value="${esc(t.id)}" data-era="${esc(t.era)}" class="w-unit w-e-${esc(t.era)}" aria-label="${esc(t.name)}，${num(t.cost)} 预算，强度 ${tierOf(t)} 级" title="${esc(t.description)}"><i class="w-card-art">${portraitMarkup(t)}</i><span class="w-card-copy"><b>${esc(t.name)}</b><small>${role(t.kind)} <em>·</em> ${num(t.cost)}</small></span>${rankArt(t)}</button>`).join('');
   for(const b of el.roster.children)unitBtns.set(b.dataset.value,b);
+  // Vector fallback remains visible until the original model atlas actually loads.
+  let portraitCSS=null;
+  function applyPortraits(scope=root){
+    if(!portraitCSS)return;
+    for(const node of scope.querySelectorAll('[data-portrait]')){
+      const css=portraitCSS(node.dataset.portrait);if(!css)continue;
+      node.style.cssText=css;node.classList.add('w-portrait-ready');
+    }
+  }
+  function enablePortraits(){import('./unit-portraits.js').then(mod=>{
+    if(typeof mod.portraitStyle!=='function')return;
+    const image=new Image();image.onload=()=>{portraitCSS=mod.portraitStyle;applyPortraits();};image.src=new URL('./assets/unit-portraits.webp',import.meta.url).href;
+  }).catch(()=>{});}
+  enablePortraits();
   function animatePanel(node,dy=7){
     if(!node?.animate||reduce())return;
     panelAnimations.get(node)?.cancel();node.getAnimations?.().forEach(a=>a.cancel());
@@ -166,7 +181,7 @@ export function createUI(root, handlers={}) {
     show(el.inspector,visible);
     for(const b of el.detailToggles)press(b,visible);
     if(!t||!visible)return;
-    bind('detail-id',()=>{ el.detailTier.innerHTML='<b>强度 '+tierOf(t)+' · '+esc(tierLabel(t))+'</b>'+rankArt(t)+'<small title="分级反映个体综合能力，不等同于实战胜率。辅助单位的团队价值可能更高。">个体能力参考</small>';el.detailArt.innerHTML=unitIcon(t);el.inspector.dataset.era=t.era; el.inspector.style.setProperty('--w-unit-color',t.color||'#d5d4ff'); },t.id);
+    bind('detail-id',()=>{ el.detailTier.innerHTML='<b>强度 '+tierOf(t)+' · '+esc(tierLabel(t))+'</b>'+rankArt(t)+'<small title="分级反映个体综合能力，不等同于实战胜率。辅助单位的团队价值可能更高。">个体能力参考</small>';el.detailArt.innerHTML=portraitMarkup(t);applyPortraits(el.detailArt);el.inspector.dataset.era=t.era; el.inspector.style.setProperty('--w-unit-color',t.color||'#d5d4ff'); },t.id);
     txt(el.detailTitle,'detail-title',t.name);
     txt(el.detailKind,'detail-kind',((ERAS.find(e=>e[0]===t.era)||[])[1]||'')+' / '+role(t.kind)+' / '+t.cost+' 点');
     txt(el.detailStats,'detail-stats','生命 '+t.maxHp+'   ·   护甲 '+Math.round(num(t.armor)*100)+'%   ·   魔抗 '+Math.round(num(t.magicResist)*100)+'%');
@@ -189,15 +204,15 @@ export function createUI(root, handlers={}) {
     const team=isSandbox?num(state.team):0,u=typeof selectedType==='object'?selectedType:TYPES.get(selectedType),lvl=levels[levelIndex]||{},t=typeof selectedUnit==='object'?selectedUnit:null;
     const cost=num(summary.cost?.[team]), isBudget=Number.isFinite(state.budget)&&!isSandbox, money=isBudget?state.budget-cost:Infinity;
     const modeChanged=!!previousMode&&previousMode!==mode, phaseChanged=previousPhase!==phase;
-    if(previousPhase!==phase||previousMode!==mode){folded=false;detailsOpen=setup&&window.innerWidth>=740;el.setup.classList.remove('w-folded');el.op.classList.remove('w-op-folded');previousPhase=phase;previousMode=mode;}
-    if(detailPhase!==(inBody?'possess':phase)){detailPhase=inBody?'possess':phase;detailsOpen=setup&&window.innerWidth>=740;}
+    if(previousPhase!==phase||previousMode!==mode){folded=false;detailsOpen=false;el.setup.classList.remove('w-folded');el.op.classList.remove('w-op-folded');previousPhase=phase;previousMode=mode;}
+    if(detailPhase!==(inBody?'possess':phase)){detailPhase=inBody?'possess':phase;detailsOpen=false;}
     bind('phase',x=>root.dataset.phase=x,phase);bind('inbody',x=>root.classList.toggle('w-in-body',x),inBody);
     show(el.setup,setup);show(el.op,setup,true,-5);show(el.modes,setup,true,-4);show(el.budget,setup,true,-4);show(el.score,ob&&!inBody,true,-4);show(el.poss,inBody&&!over,true,-4);show(el.feedback,inBody,false);show(el.pauseBanner,ob&&!!state.paused,true,-5);root.dataset.paused=String(ob&&!!state.paused);
     if(modeChanged&&setup){animatePanel(el.op,-4);animatePanel(el.setup,5);}
     for(const b of el.modes.children)press(b,b.dataset.value===(isSandbox?'sandbox':'campaign'));
     el.mapPick.hidden=!isSandbox;el.mapLock.hidden=isSandbox;const mapId=state.mapId||lvl.map||lvl.mapId||'plain';if(el.mapSelect.value!==mapId&&MAPS[mapId])el.mapSelect.value=mapId;txt(el.mapLock,'map-lock',(MAPS[mapId]||'平原')+(lvl.mapNote?' · '+lvl.mapNote:''));
-    txt(el.opKicker,'op-kicker',isSandbox?'SANDBOX':'CHALLENGE');txt(el.idx,'idx',isSandbox?'∞':pad(levelIndex+1));txt(el.title,'level-title',isSandbox?'自由沙盒':lvl.name||'挑战关卡');
-    txt(el.opText,'level-desc',isSandbox?'选择地图和队伍，自由部署两侧阵容。准备好后点击开始。':lvl.description||'使用给定预算选择单位，部署后开始挑战。');
+    txt(el.opKicker,'op-kicker','');txt(el.idx,'idx',isSandbox?'∞':pad(levelIndex+1));txt(el.title,'level-title',isSandbox?'自由沙盒':lvl.name||'挑战关卡');
+    txt(el.opText,'level-desc',isSandbox?'选择单位，点击地面布置。':lvl.description||'使用给定预算选择单位，部署后开始挑战。');
     el.levels.hidden=isSandbox||levels.length<2;el.prev.disabled=levelIndex<=0;el.next.disabled=levelIndex+1>=levels.length;txt(el.levelN,'level-n',pad(levelIndex+1)+' / '+pad(levels.length));
     txt(el.cash,'cash',isBudget?Math.max(0,money).toLocaleString('zh-CN'):'∞');
     txt(el.budgetLabel,'budget-label',isSandbox?'无限预算':'剩余预算');press(el.audio,state.audioEnabled!==false);bind('sandbox-hp-bars',v=>el.healthBars.setAttribute('aria-checked',String(v)),state.sandboxHealthBars!==false);el.teamPick.hidden=!isSandbox;

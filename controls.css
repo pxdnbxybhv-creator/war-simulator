@@ -1,67 +1,229 @@
-/* Touch controls are ornaments in the frame, not a dashboard. */
-.zc-control-layer{--zc-scale:1;position:fixed;inset:0;z-index:6;pointer-events:none;user-select:none;-webkit-user-select:none;color:#f6e3be;font-family:ui-serif,"Songti SC","STSong",serif}
-.zc-control-layer[hidden],.zc-control-layer [hidden]{display:none!important}
-.zc-control-layer *{box-sizing:border-box}
-.zc-possessed{cursor:crosshair}
-.zc-stick,.zc-action-bank{display:none}
-.zc-touch .zc-stick{display:grid;place-items:center;position:fixed;left:calc(env(safe-area-inset-left,0px) + 86px);top:calc(100% - env(safe-area-inset-bottom,0px) - 86px);transform:translate(-50%,-50%);width:calc(105px * var(--zc-scale));aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at center,#302d2370 0 31%,transparent 32%),radial-gradient(circle,transparent 61%,#e9c39777 62% 63%,transparent 64%);border:1px solid #e3ba8f62;box-shadow:inset 0 0 11px #1d201c48,0 1px 8px #211e191f;opacity:.82;touch-action:none}
-.zc-stick.zc-engaged{opacity:1}
-.zc-stick-rose{position:absolute;width:77%;height:77%;border-radius:50%;background:repeating-conic-gradient(from -2deg,#ede1bf9c 0deg 3deg,transparent 3deg 45deg);mask:radial-gradient(transparent 62%,#000 64%);-webkit-mask:radial-gradient(transparent 62%,#000 64%)}
-.zc-stick-thumb{position:absolute;width:42%;height:42%;border:1px solid #e4c393bd;border-radius:50%;background:radial-gradient(ellipse at 34% 25%,#c7b89192,#6a655bbc 60%,#49423bcd);box-shadow:inset 0 0 0 3px #564d415c,0 3px 6px #261c1766;will-change:transform}
-.zc-touch .zc-action-bank{display:flex;position:absolute;align-items:flex-end;gap:16px;right:max(29px,env(safe-area-inset-right));bottom:max(35px,env(safe-area-inset-bottom));pointer-events:none}
-.zc-emblem,.zc-adjust,.zc-lock{pointer-events:auto;touch-action:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent;color:inherit;font-family:inherit;cursor:pointer}
-.zc-emblem{position:relative;display:grid;place-content:center;justify-items:center;padding:0;width:calc(65px * var(--zc-scale));aspect-ratio:1;border-radius:44% 48% 43% 47% / 50% 46% 50% 45%;transform:rotate(-5deg);border:1px solid #d9bc899c;background:radial-gradient(ellipse at 35% 25%,#766a51cc,#34352ee0 80%);box-shadow:inset 0 0 0 3px #302e285e,0 3px 6px #1f1a1761;text-shadow:0 1px 2px #171a10}
-.zc-emblem::before{content:"";position:absolute;inset:5px;border:1px dashed #ecce9f55;border-radius:inherit;pointer-events:none}
-.zc-emblem i,.zc-emblem b{font-style:normal;transform:rotate(5deg);line-height:1;pointer-events:none}
-.zc-emblem i{font-size:calc(22px * var(--zc-scale));color:#ffdc8e}.zc-emblem b{font-size:calc(12px * var(--zc-scale));letter-spacing:.12em;margin-top:4px}
-.zc-main-action{width:calc(78px * var(--zc-scale));background:radial-gradient(ellipse at 34% 28%,#ac7750de,#664431e0 78%);border-color:#f4c28cb2}
-.zc-power{margin-bottom:32px}.zc-power i{color:#b7e8dc}
-.zc-emblem.zc-engaged{filter:brightness(1.28);transform:rotate(-5deg) scale(.95)}
-.zc-foot{position:fixed;bottom:max(calc(env(safe-area-inset-bottom) + 6px),10px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap}
-.zc-desktop-legend{font:11px/1.3 system-ui,sans-serif;letter-spacing:.06em;color:#f6efdbee;text-shadow:0 1px 4px #161811,0 1px 2px #161811}
-.zc-touch .zc-desktop-legend{display:none}.zc-adjust{display:flex;align-items:center;gap:4px;padding:0 8px;min-height:36px;background:#302c24bb;border:1px solid #c9b18177;border-radius:15px 8px 13px 8px;box-shadow:0 1px 4px #20190e5c;font-size:11px;letter-spacing:.08em}.zc-touch .zc-adjust{min-width:44px;min-height:44px}
-.zc-calibrate{position:absolute;pointer-events:auto;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(248px,76vw);padding:13px 16px;border:1px solid #a98f64;background:linear-gradient(107deg,#392e23f7,#302e26f7);border-radius:4px 15px 5px 11px;box-shadow:0 5px 18px #16150e59;white-space:normal;font-size:13px;color:#fff2d9}
-.zc-calibrate strong{font-size:16px;letter-spacing:.14em}.zc-calibrate label{display:block;margin:8px 0 3px;font:12px/1.5 system-ui,sans-serif}.zc-calibrate output{float:right;font-variant-numeric:tabular-nums;color:#e3be86}.zc-calibrate input{width:100%;height:26px;margin:0;accent-color:#d7ae75;touch-action:pan-x}.zc-calibrate .zc-size-wrap,.zc-touch .zc-lock{display:none}.zc-touch .zc-size-wrap{display:block}
-.zc-lock{padding:4px 7px;border:1px solid #a48a61;border-radius:4px;background:#524837;font-size:12px}.zc-announce{display:block;font-size:11px;margin-top:6px;opacity:.83}
-.zc-control-layer :focus-visible{outline:2px solid #f4dc9b;outline-offset:3px}
-@media (max-height:480px){.zc-touch .zc-stick{left:calc(env(safe-area-inset-left) + 66px);top:calc(100% - env(safe-area-inset-bottom) - 66px);width:calc(88px * var(--zc-scale))}.zc-touch .zc-action-bank{right:max(16px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));gap:10px}.zc-emblem{width:calc(53px * var(--zc-scale))}.zc-main-action{width:calc(63px * var(--zc-scale))}.zc-power{margin-bottom:14px}.zc-foot{bottom:max(3px,env(safe-area-inset-bottom))}}
-@media (prefers-reduced-motion:reduce){.zc-emblem.zc-engaged{transform:rotate(-5deg)}}
-/* V0.2 tactile modern HUD, independent of scene colors. */
-.zc-control-layer{--zc-aqua:#62d6ff;--zc-coral:#ff856e;--zc-amber:#ffd168;color:#f4f8fa;font-family:ui-sans-serif,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-.zc-possessed{cursor:default}
-.zc-touch .zc-stick{width:calc(116px * var(--zc-scale));left:calc(env(safe-area-inset-left,0px) + 92px);top:calc(100% - env(safe-area-inset-bottom,0px) - 93px);background:radial-gradient(circle at center,#142b3bc2 0 34%,#152b4161 35% 67%,#173145ad 68% 100%);border:1.5px solid #7cd8fbaa;box-shadow:0 4px 18px #0005,inset 0 0 24px #4ab9e51c;opacity:.94}
-.zc-stick-rose{background:repeating-conic-gradient(from -2deg,#b5eeffb0 0deg 3deg,transparent 3deg 45deg);opacity:.7}
-.zc-stick-thumb{width:43%;height:43%;border:2px solid #baf2ffcc;background:radial-gradient(ellipse at 38% 24%,#9fddf2df,#368eb5d9 62%,#176082e0);box-shadow:0 2px 11px #123248ac,inset 0 0 0 3px #d8f8ff40}
-.zc-move-tag{position:absolute;bottom:-20px;font-size:11px;font-weight:760;letter-spacing:.16em;color:#edfbff;text-shadow:0 1px 3px #081724,0 1px 5px #081724;white-space:nowrap}
-.zc-touch .zc-action-bank{right:max(29px,env(safe-area-inset-right));bottom:max(33px,env(safe-area-inset-bottom));gap:17px}
-.zc-emblem{transform:none;border-radius:50%;border:1.5px solid #94d7f7a0;background:radial-gradient(ellipse at 34% 27%,#214a61ea,#172936ef);box-shadow:0 4px 14px #040e1a79,inset 0 0 0 3px #183247d4;color:#e4f6ff;width:calc(73px * var(--zc-scale))}
-.zc-emblem:before{inset:6px;border:1px solid #91ddfd4c}
-.zc-emblem i,.zc-emblem b{transform:none}.zc-emblem i{color:var(--zc-aqua);font-size:calc(25px * var(--zc-scale))}.zc-emblem b{font-size:calc(13px * var(--zc-scale));font-weight:760;letter-spacing:.02em;text-shadow:0 2px 3px #0a1822}
-.zc-main-action{width:calc(84px * var(--zc-scale));background:radial-gradient(ellipse at 35% 24%,#a25d4bee,#65362dec 70%);border-color:#ffab8fda;box-shadow:0 4px 14px #0006,inset 0 0 0 3px #4d2827a0}.zc-main-action i{color:#fff0db}.zc-main-action:before{border-color:#ffbf9d74}
-.zc-emblem.zc-engaged{transform:scale(.95);filter:brightness(1.3)}
-.zc-foot{gap:9px;flex-direction:row;align-items:center}
-.zc-touch .zc-foot{flex-direction:column;gap:6px}
-.zc-touch-legend{display:none}.zc-touch .zc-touch-legend{display:block;font-size:11px;letter-spacing:.035em;font-weight:650;line-height:1.3;padding:5px 9px;color:#eefbff;background:#0f2136ac;border:1px solid #53b9db46;border-radius:12px;text-shadow:0 1px 2px #09222d}
-.zc-adjust{padding:0 10px;gap:5px;border-radius:9px;border:1px solid #71dbf25e;background:linear-gradient(135deg,#203644eb,#152432ef);font-family:inherit;color:#effbff;box-shadow:0 2px 8px #0d1c2a6e;font-size:12px;font-weight:680;letter-spacing:.02em;min-height:38px}.zc-adjust svg{color:var(--zc-aqua)}
-.zc-calibrate{background:linear-gradient(145deg,#1d3346f7,#101d2cfb);border:1px solid #7bc3e593;border-radius:16px;width:min(352px,86vw);box-shadow:0 9px 35px #07192586;color:#edf8ff;padding:16px 19px;max-height:calc(100dvh - 116px);overflow:auto;touch-action:pan-y}
-.zc-calibrate strong{font-size:17px;letter-spacing:0}.zc-calibrate label{font-size:13px;font-weight:620;margin-top:12px}.zc-calibrate output{color:var(--zc-aqua)}.zc-calibrate input{accent-color:var(--zc-aqua)}
-.zc-scheme-wrap{display:none}.zc-touch .zc-scheme-wrap{display:block;margin-top:13px}.zc-scheme-wrap>span{font-size:12px;font-weight:680;color:#b7d4e6}.zc-scheme-list{display:grid;gap:7px;margin-top:7px}
-.zc-scheme-list button{pointer-events:auto;display:flex;justify-content:space-between;align-items:center;text-align:left;border:1px solid #416177;padding:8px 10px;border-radius:8px;background:#1a2c3a;color:#d1e4ee;min-height:43px;font-family:inherit;font-weight:700;font-size:13px;line-height:1.5;cursor:pointer;touch-action:manipulation;white-space:normal;letter-spacing:0}.zc-scheme-list button span{color:#95b4c5;font-size:11px;white-space:nowrap}.zc-scheme-list button[aria-pressed=true]{border-color:#62dbff;background:#25516b;color:#f5fcff;box-shadow:inset 0 0 0 1px #62dbff3b}.zc-scheme-list button[aria-pressed=true] span{color:#b8f1ff}.zc-scheme-hint{color:#a9c8db;font-size:11px;line-height:1.6;margin:8px 0 0}
-.zc-lock{border-color:#6ca9c5;background:#294358;color:#f0faff;border-radius:7px}.zc-touch .zc-announce{display:none}.zc-control-layer :focus-visible{outline-color:#83e4ff}
-@media(max-width:640px){.zc-touch .zc-touch-legend{font-size:10px;padding:3px 5px}.zc-touch .zc-foot{bottom:max(5px,env(safe-area-inset-bottom))}.zc-touch .zc-adjust{min-height:40px;padding-inline:7px}}
-@media(max-height:480px){.zc-touch .zc-stick{left:calc(env(safe-area-inset-left,0px) + 68px);top:calc(100% - env(safe-area-inset-bottom,0px) - 67px);width:calc(90px * var(--zc-scale))}.zc-touch .zc-action-bank{right:max(16px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));gap:9px}.zc-emblem{width:calc(56px * var(--zc-scale))}.zc-main-action{width:calc(64px * var(--zc-scale))}.zc-power{margin-bottom:13px}.zc-calibrate{max-height:calc(100dvh - 84px)}.zc-touch .zc-touch-legend{font-size:10px;padding:3px 7px}}
-@media(prefers-reduced-motion:reduce){.zc-emblem.zc-engaged{transform:none}}
-/* V0.3: short canvas-only fade masks view cuts, never interpolating through geometry. */
-.zc-view-fade{position:absolute;inset:0;z-index:1;pointer-events:none;background:#101922;opacity:0;will-change:opacity}
-.zc-view-fade[hidden]{display:none}
-.zc-emblem{transition:transform 120ms cubic-bezier(.2,.65,.3,1),filter 100ms ease,border-color 100ms ease}
-.zc-stick{transition:opacity 140ms ease,border-color 120ms ease,box-shadow 120ms ease}
-.zc-stick.zc-engaged{border-color:#b5ecff;box-shadow:0 0 0 3px #62d6ff25,inset 0 0 24px #62d6ff31}
-.zc-action-ripple{position:absolute;inset:2px;border:2px solid currentColor;border-radius:50%;pointer-events:none;opacity:0;color:#9de7ff;transform-origin:center;will-change:opacity,transform}
-.zc-main-action .zc-action-ripple{color:#ffc1a5}
-.zc-control-layer .zc-action-bank,.zc-control-layer .zc-stick{transition:opacity 130ms ease}
-.zc-control-layer.zc-paused .zc-action-bank,.zc-control-layer.zc-paused .zc-stick,.zc-control-layer.zc-changing .zc-action-bank,.zc-control-layer.zc-changing .zc-stick{opacity:.36}
-.zc-changing .zc-emblem,.zc-changing .zc-adjust,.zc-paused .zc-emblem{pointer-events:none}
-.zc-scheme-list button,.zc-adjust{transition:background-color 100ms ease,transform 100ms ease,border-color 100ms ease}
-.zc-scheme-list button:active,.zc-adjust:active{transform:scale(.98)}
-@media(prefers-reduced-motion:reduce){.zc-control-layer *{transition:none!important;animation:none!important}.zc-scheme-list button:active,.zc-adjust:active{transform:none}.zc-view-fade{will-change:auto}}
+/* V0.4 — simple illustrated-game controls. Warm matte glass, individual badges,
+   no persistent dark slab. Layout and touch hitboxes retain V0.3 dimensions. */
+.zc-control-layer {
+  --zc-scale: 1;
+  --zc-cream: #f9f2df;
+  --zc-bone: #e9dfc7;
+  --zc-ink: #292e2b;
+  --zc-muted: #54594d;
+  --zc-teal: #358f97;
+  --zc-coral: #d35f53;
+  --zc-shadow: #25281e30;
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--zc-ink);
+  font-family: ui-sans-serif, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+.zc-control-layer[hidden], .zc-control-layer [hidden] { display:none!important }
+.zc-control-layer * { box-sizing:border-box }
+.zc-possessed { cursor:default }
+.zc-stick, .zc-action-bank { display:none }
+
+/* A lightly etched, translucent thumb ring. Its center is allowed to float,
+   and the labelled pad still has the same 116px default interaction diameter. */
+.zc-touch .zc-stick {
+  display:grid;
+  place-items:center;
+  position:fixed;
+  left:calc(env(safe-area-inset-left,0px) + 92px);
+  top:calc(100% - env(safe-area-inset-bottom,0px) - 93px);
+  transform:translate(-50%,-50%);
+  width:calc(116px * var(--zc-scale));
+  aspect-ratio:1;
+  border-radius:50%;
+  background:radial-gradient(circle at center, #f9f2df2d 0 35%, #f9f2df08 36% 68%, #f9f2df45 69% 100%);
+  border:1.5px solid #fff9e9d9;
+  box-shadow:0 0 0 1px #3b40314d, 0 3px 10px #20251b20, inset 0 0 0 2px #514d4222;
+  opacity:.93;
+  touch-action:none;
+  transition:opacity 140ms ease,border-color 120ms ease,box-shadow 120ms ease;
+}
+.zc-stick.zc-engaged {
+  opacity:1;
+  border-color:#fffdf2;
+  box-shadow:0 0 0 1px #424e3aa0, 0 0 0 4px #f1e8d228, inset 0 0 0 2px #fff9e94d;
+}
+.zc-stick-rose {
+  position:absolute;
+  width:77%;height:77%;
+  border-radius:50%;
+  background:repeating-conic-gradient(from -2deg,#fffae9de 0deg 3deg,transparent 3deg 45deg);
+  mask:radial-gradient(transparent 62%,#000 64%);
+  -webkit-mask:radial-gradient(transparent 62%,#000 64%);
+  opacity:.85;
+}
+.zc-stick-thumb {
+  position:absolute;
+  width:43%;height:43%;
+  border:2px solid #fff9e6ed;
+  border-radius:50%;
+  background:radial-gradient(ellipse at 36% 26%,#fff9e9eb,#e4dac5e0 66%,#c8c0aee0);
+  box-shadow:0 2px 6px #3a392d49, inset 0 0 0 2px #ada88b38;
+  will-change:transform;
+}
+.zc-move-tag {
+  position:absolute;bottom:-20px;
+  font-size:11px;font-weight:760;letter-spacing:.12em;
+  color:#fff9e8;
+  text-shadow:0 1px 2px #25291c,0 1px 5px #25291caa;
+  white-space:nowrap;
+}
+
+/* Each action is a separate, ceramic-like round badge. Icon colors carry the
+   semantics; the small label is dark and readable rather than glowing. */
+.zc-touch .zc-action-bank {
+  display:flex;position:absolute;align-items:flex-end;gap:17px;
+  right:max(29px,env(safe-area-inset-right));
+  bottom:max(33px,env(safe-area-inset-bottom));
+  pointer-events:none;
+  transition:opacity 130ms ease;
+}
+.zc-emblem,.zc-adjust,.zc-lock {
+  pointer-events:auto;touch-action:none;
+  appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent;
+  color:inherit;font-family:inherit;cursor:pointer;
+}
+.zc-emblem {
+  position:relative;display:grid;place-content:center;justify-items:center;
+  padding:0;width:calc(73px * var(--zc-scale));aspect-ratio:1;
+  border-radius:50%;border:1.5px solid #f9f2dfed;
+  background:radial-gradient(ellipse at 36% 26%,#fcfff6e8,#e3ecdbeb 76%);
+  box-shadow:0 0 0 1px #406d685f,0 3px 8px var(--zc-shadow),inset 0 -2px 0 #94b2a04c;
+  color:#2d473e;transform:none;
+  transition:transform 120ms cubic-bezier(.2,.65,.3,1),filter 100ms ease,border-color 100ms ease;
+}
+.zc-emblem::before {
+  content:"";position:absolute;inset:6px;border-radius:inherit;pointer-events:none;
+  border:1px solid #6b9b9070;
+}
+.zc-emblem i,.zc-emblem b { font-style:normal;line-height:1;pointer-events:none;transform:none }
+.zc-emblem i { font-size:calc(25px * var(--zc-scale));color:#2b858b }
+.zc-emblem b {
+  font-size:calc(13px * var(--zc-scale));font-weight:760;letter-spacing:.02em;margin-top:4px;
+}
+.zc-main-action {
+  width:calc(84px * var(--zc-scale));
+  border-color:#fff8e4ed;
+  background:radial-gradient(ellipse at 34% 24%,#fff7e3ed,#f4d9c5ed 80%);
+  box-shadow:0 0 0 1px #b8645188,0 4px 10px var(--zc-shadow),inset 0 -2px 0 #d9917850;
+  color:#713a36;
+}
+.zc-main-action i { color:#bf584d }
+.zc-main-action::before { border-color:#cd83756f }
+.zc-power { margin-bottom:32px }
+.zc-emblem.zc-engaged { filter:brightness(1.06);transform:scale(.95);border-color:#fffef5 }
+.zc-action-ripple {
+  position:absolute;inset:2px;border:2px solid currentColor;border-radius:50%;
+  pointer-events:none;opacity:0;transform-origin:center;will-change:opacity,transform;color:#358f97;
+}
+.zc-main-action .zc-action-ripple { color:#d35f53 }
+
+/* Small unobtrusive settings islands. The only expanded panel is a warm,
+   rounded card opened by the player, never a persistent fullscreen slab. */
+.zc-foot {
+  position:fixed;bottom:max(calc(env(safe-area-inset-bottom) + 6px),10px);
+  left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;
+  flex-direction:row;white-space:nowrap;
+}
+.zc-touch .zc-foot { flex-direction:column;gap:6px }
+.zc-desktop-legend {
+  font:11px/1.3 system-ui,sans-serif;letter-spacing:.065em;font-weight:610;
+  color:#fff9e9;text-shadow:0 1px 3px #262a20,0 1px 5px #262a20ba;
+}
+.zc-touch .zc-desktop-legend,.zc-touch-legend { display:none }
+.zc-touch .zc-touch-legend {
+  display:block;font-size:11px;letter-spacing:.035em;font-weight:650;line-height:1.3;
+  padding:5px 9px;color:#343b30;background:#f9f2dfd9;
+  border:1px solid #fff9ead9;border-radius:999px;box-shadow:0 1px 5px #2e302718;
+}
+.zc-adjust {
+  display:flex;align-items:center;gap:5px;padding:0 10px;min-height:38px;
+  border-radius:999px;border:1px solid #fff8e5e6;
+  background:linear-gradient(140deg,#fff8eae8,#e9dfc7e6);
+  color:#30392f;box-shadow:0 0 0 1px #565c4e33,0 2px 6px var(--zc-shadow);
+  font-size:12px;font-weight:680;letter-spacing:.02em;
+  transition:background-color 100ms ease,transform 100ms ease,border-color 100ms ease;
+}
+.zc-adjust svg { color:#57796f }
+.zc-touch .zc-adjust { min-width:44px;min-height:44px }
+.zc-calibrate {
+  color-scheme:light;
+  position:absolute;pointer-events:auto;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
+  width:min(352px,86vw);padding:16px 19px;
+  border:1px solid #fff8eadb;border-radius:23px;
+  background:linear-gradient(142deg,#fdf7e8fa,#ece2cbfa);
+  box-shadow:0 0 0 1px #605d4b40,0 9px 23px #30302436;
+  white-space:normal;font-size:13px;color:#292e2b;
+  max-height:calc(100dvh - 116px);overflow:auto;touch-action:pan-y;
+}
+.zc-calibrate strong { font-size:17px;font-weight:780;letter-spacing:0 }
+.zc-calibrate label { display:block;margin:12px 0 3px;font:620 13px/1.5 system-ui,sans-serif }
+.zc-calibrate output { float:right;font-variant-numeric:tabular-nums;color:#23767c;font-weight:720 }
+.zc-calibrate input {
+  width:100%;height:26px;margin:0;accent-color:#358f97;touch-action:pan-x;
+}
+.zc-calibrate .zc-size-wrap,.zc-touch .zc-lock { display:none }
+.zc-touch .zc-size-wrap { display:block }
+.zc-lock {
+  padding:4px 7px;border:1px solid #b8bda6;border-radius:999px;
+  background:#f8f3e5;color:#3c5a51;font-size:12px;
+}
+.zc-announce { display:block;font-size:11px;margin-top:6px;color:#606358 }
+.zc-touch .zc-announce { display:none }
+.zc-scheme-wrap { display:none }
+.zc-touch .zc-scheme-wrap { display:block;margin-top:13px }
+.zc-scheme-wrap>span { font-size:12px;font-weight:720;color:#596353 }
+.zc-scheme-list { display:grid;gap:7px;margin-top:7px }
+.zc-scheme-list button {
+  pointer-events:auto;display:flex;justify-content:space-between;align-items:center;text-align:left;
+  border:1px solid #c7c5b0;padding:8px 10px;border-radius:14px;
+  background:#fff9eac7;color:#394239;min-height:43px;
+  font-family:inherit;font-weight:700;font-size:13px;line-height:1.5;
+  cursor:pointer;touch-action:manipulation;white-space:normal;letter-spacing:0;
+  transition:background-color 100ms ease,transform 100ms ease,border-color 100ms ease;
+}
+.zc-scheme-list button span { color:#656e61;font-size:11px;white-space:nowrap }
+.zc-scheme-list button[aria-pressed=true] {
+  border-color:#679c8f;background:#d9e8d8;color:#28534c;box-shadow:inset 0 0 0 1px #679c8f20;
+}
+.zc-scheme-list button[aria-pressed=true] span { color:#2f7974 }
+.zc-scheme-hint { color:#565e52;font-size:11px;line-height:1.6;margin:8px 0 0 }
+.zc-scheme-list button:active,.zc-adjust:active { transform:scale(.98) }
+.zc-control-layer :focus-visible { outline:2px solid #247377;outline-offset:3px }
+
+/* V0.3 handoff behavior: independent canvas fade and dimmed controls when paused.
+   Preserve hitbox and pointer gating; this stylesheet does not change input logic. */
+.zc-view-fade { position:absolute;inset:0;z-index:1;pointer-events:none;background:#262922;opacity:0;will-change:opacity }
+.zc-view-fade[hidden] { display:none }
+.zc-control-layer.zc-paused .zc-action-bank,.zc-control-layer.zc-paused .zc-stick,
+.zc-control-layer.zc-changing .zc-action-bank,.zc-control-layer.zc-changing .zc-stick { opacity:.36 }
+.zc-changing .zc-emblem,.zc-changing .zc-adjust,.zc-paused .zc-emblem { pointer-events:none }
+
+@media(max-width:640px) {
+  .zc-touch .zc-touch-legend { font-size:10px;padding:3px 5px }
+  .zc-touch .zc-foot { bottom:max(5px,env(safe-area-inset-bottom)) }
+  .zc-touch .zc-adjust { min-height:40px;padding-inline:7px }
+}
+@media(max-height:480px) {
+  .zc-touch .zc-stick {
+    left:calc(env(safe-area-inset-left,0px) + 68px);
+    top:calc(100% - env(safe-area-inset-bottom,0px) - 67px);
+    width:calc(90px * var(--zc-scale));
+  }
+  .zc-touch .zc-action-bank { right:max(16px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));gap:9px }
+  .zc-emblem { width:calc(56px * var(--zc-scale)) }
+  .zc-main-action { width:calc(64px * var(--zc-scale)) }
+  .zc-power { margin-bottom:13px }
+  .zc-foot { bottom:max(3px,env(safe-area-inset-bottom)) }
+  .zc-calibrate { max-height:calc(100dvh - 84px) }
+  .zc-touch .zc-touch-legend { font-size:10px;padding:3px 7px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .zc-control-layer * { transition:none!important;animation:none!important }
+  .zc-emblem.zc-engaged,.zc-scheme-list button:active,.zc-adjust:active { transform:none }
+  .zc-view-fade { will-change:auto }
+}

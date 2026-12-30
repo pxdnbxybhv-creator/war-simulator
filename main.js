@@ -146,7 +146,7 @@ function initialize(){
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;notify('图形连接中断，请重新载入游戏。')});
   loadMode('sandbox',0,true);
   boot.hidden=true;
-  window.__WAR_V1__={sim,handlers,get state(){return {mode,mapId,levelIndex,paused,speed,team,selectedId,touchScheme:controls.getTouchScheme?.(),sandboxHealthBars,...sim.getSummary()}},renderer,camera,scene,combatHUD,rangeRings,version:'0.3.2'};
+  window.__WAR_V1__={sim,handlers,get state(){return {mode,mapId,levelIndex,paused,speed,team,selectedId,touchScheme:controls.getTouchScheme?.(),sandboxHealthBars,...sim.getSummary()}},renderer,camera,scene,combatHUD,rangeRings,version:'0.4.0'};
   function loop(now){
     requestAnimationFrame(loop);const dt=Math.min(.1,Math.max(0,(now-lastTime)/1000));lastTime=now;sceneTime+=dt;
     const prior=possessed();controls.update(dt,prior,heightAt);

@@ -29,8 +29,8 @@ export function createRangeRings(scene,host){
  basic.mesh.name='Own basic action range';skill.mesh.name='Own skill range';
  let panel=null;
  if(host&&typeof document!=='undefined'){
-   panel=document.createElement('div');panel.className='own-range-legend';panel.setAttribute('aria-label','当前单位的行动范围');panel.hidden=true;panel.style.cssText='position:absolute;z-index:3;pointer-events:none;left:50%;top:max(78px,calc(env(safe-area-inset-top) + 70px));transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:6px 10px;white-space:nowrap;background:rgba(13,26,40,.72);border:1px solid #d1ebf326;border-radius:12px;color:#f6fbff;font:600 11px/1.3 system-ui,sans-serif;box-shadow:0 4px 13px #0003;backdrop-filter:blur(6px)';
-   panel.innerHTML='<span><i style="display:inline-block;width:12px;height:2px;background:#50d4ff;margin-right:5px;vertical-align:middle"></i><b class="range-basic"></b></span><span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #ffc76b;margin-right:5px;vertical-align:middle"></i><b class="range-skill"></b></span>';
+   panel=document.createElement('div');panel.className='own-range-legend';panel.setAttribute('aria-label','当前单位的行动范围');panel.hidden=true;panel.style.cssText='position:absolute;z-index:3;pointer-events:none;left:50%;top:max(78px,calc(env(safe-area-inset-top) + 70px));transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:6px 10px;white-space:nowrap;background:rgba(250,244,229,.86);border:1px solid rgba(48,54,41,.10);border-radius:999px;color:#3f433a;font:600 11px/1.3 system-ui,sans-serif;box-shadow:0 4px 13px #0003;backdrop-filter:blur(6px)';
+   panel.innerHTML='<span><i style="display:inline-block;width:12px;height:2px;background:#1682a3;margin-right:5px;vertical-align:middle"></i><b class="range-basic"></b></span><span><i style="display:inline-block;width:12px;height:0;border-top:2px dashed #a97420;margin-right:5px;vertical-align:middle"></i><b class="range-skill"></b></span>';
    panel.style.display='none';host.append(panel);
  }
  let last=null,info=null;
