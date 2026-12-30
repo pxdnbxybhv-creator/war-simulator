@@ -53,16 +53,34 @@ def run():
       touch('touchStart',[(0,250,340)]);touch('touchEnd',[]);assert ev('taps.length')==1
       touch('touchStart',[(0,400,330)]);touch('touchStart',[(0,400,330),(1,680,330)]);touch('touchMove',[(0,320,340),(1,760,340)]);touch('touchEnd',[]);ev('tick(80)');assert ev('taps.length')==1
       assert ev('Math.hypot(...pose().slice(0,3))')<65;groups+=1
-      ev('possess()');assert tab.locator('.zc-stick').is_visible()
-      touch('touchStart',[(0,123,640)]);touch('touchMove',[(0,123,586)]);assert ev('c.getInput().forward')>.88
-      touch('touchStart',[(0,123,586),(1,733,410)]);touch('touchMove',[(0,123,586),(1,811,421)]);ev('tick(15)')
-      assert ev('c.getInput().yaw<-.03 && c.getInput().forward>.88')
-      touch('touchEnd',[]);assert ev('c.getInput().forward===0');groups+=1
-      box=tab.locator('.zc-main-action').bounding_box();bx=box['x']+box['width']/2;by=box['y']+box['height']/2
-      touch('touchStart',[(2,bx,by)]);assert ev('c.getInput().attack');touch('touchMove',[(2,bx-73,by-19)]);ev('tick(30)');touch('touchEnd',[])
-      box=tab.locator('.zc-power').bounding_box();touch('touchStart',[(3,box['x']+box['width']/2,box['y']+box['height']/2)]);assert ev('c.getInput().ability');touch('touchEnd',[])
+      ev('possess()');assert tab.locator('.zc-stick').is_visible();assert ev('c.getTouchScheme()')=='single-look'
+      # Bare screen, one finger -> LOOK; two fingers -> MOVE.
+      y0=ev('c.getInput().yaw');touch('touchStart',[(0,520,350)]);touch('touchMove',[(0,590,350)]);ev('tick(30)');i=ev('c.getInput()');assert i['forward']==0 and i['strafe']==0 and abs(i['yaw']-y0)>.1
+      touch('touchEnd',[]);ev('tick(30)');y0=ev('c.getInput().yaw')
+      touch('touchStart',[(0,420,460)]);touch('touchStart',[(0,420,460),(1,700,460)]);touch('touchMove',[(0,420,390),(1,700,390)]);ev('tick(30)');i=ev('c.getInput()');assert i['forward']>.9 and abs(i['yaw']-y0)<.02
+      touch('touchEnd',[]);assert ev('c.getInput().forward')==0;groups+=1
+      # User-visible switch; other scheme reverses the finger roles literally.
+      tab.locator('.zc-adjust').tap();tab.locator('[data-scheme="single-move"]').tap();assert ev('c.getTouchScheme()')=='single-move';assert ev('JSON.parse(localStorage.getItem("zhanju.camera.input.v1")).scheme')=='single-move';tab.locator('.zc-adjust').tap()
+      y0=ev('c.getInput().yaw');touch('touchStart',[(0,520,450)]);touch('touchMove',[(0,520,449)]);assert ev('c.getInput().forward')==0 # deadzone
+      touch('touchMove',[(0,520,380)]);ev('tick(20)');i=ev('c.getInput()');assert i['forward']>.9 and abs(i['yaw']-y0)<.02
+      touch('touchStart',[(0,520,380),(1,700,380)]);assert ev('c.getInput().forward')==0;touch('touchMove',[(0,590,380),(1,770,380)]);ev('tick(30)');i=ev('c.getInput()');assert i['forward']==i['strafe']==0 and abs(i['yaw']-y0)>.1
+      touch('touchEnd',[]);assert ev('c.getInput().forward')==0;groups+=1
+      # Explicit, labelled joystick supports a second thumb looking in either scheme.
+      for scheme in ['single-look','single-move']:
+        ev(f'c.setTouchScheme("{scheme}")');r=tab.locator('.zc-stick').bounding_box();jx=r['x']+r['width']/2;jy=r['y']+r['height']/2
+        ev('tick(30)');y0=ev('c.getInput().yaw');touch('touchStart',[(0,jx,jy)]);touch('touchMove',[(0,jx,jy-68)]);assert ev('c.getInput().forward')>.9
+        touch('touchStart',[(0,jx,jy-68),(1,733,410)]);touch('touchMove',[(0,jx,jy-68),(1,811,421)]);ev('tick(30)');i=ev('c.getInput()');assert abs(i['yaw']-y0)>.1 and i['forward']>.9
+        touch('touchEnd',[]);assert ev('c.getInput().forward')==0
+      groups+=1
+      # Fast touch down/up with a frame gap well over the old 130ms pulse.
+      for cls,signal in [('.zc-main-action','attack'),('.zc-power','ability')]:
+        r=tab.locator(cls).bounding_box();bx=r['x']+r['width']/2;by=r['y']+r['height']/2
+        touch('touchStart',[(2,bx,by)]);touch('touchEnd',[]);tab.wait_for_timeout(400)
+        assert ev('c.getInput().'+signal);assert not ev('c.getInput().'+signal)
       assert ev('actions.includes("attack") && actions.includes("ability")');groups+=1
+      # Setting must survive an actual reload.
+      tab.reload();tab.wait_for_function('window.ready===true');assert ev('c.getTouchScheme()')=='single-move';groups+=1
       ev('c.dispose()');assert ev('document.querySelector(".zc-control-layer")===null');assert not errors,errors;groups+=1
       browser.close()
-    host.shutdown();print(f'PASS {groups} groups: joystick math, observer gestures, FPS input/chords, accessibility, iPad pinch, dual-touch, touch skills, disposal.')
+    host.shutdown();print(f'PASS {groups} groups: joystick math, observer gestures, FPS input/chords, accessibility, iPad pinch, both literal gesture schemes, explicit dual-thumb, low-FPS tap latches, persistence, disposal.')
 if __name__=='__main__':run()

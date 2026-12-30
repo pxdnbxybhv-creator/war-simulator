@@ -7,6 +7,8 @@ import {createControls} from './controls.js';
 import {createUI} from './ui.js';
 import {LEVELS,DEFAULT_SANDBOX,challengeFieldAt} from './levels.js';
 import {createChallengeField} from './fields.js';
+import {createCombatEffects} from './effects.js';
+import {createArcadeAudio} from './audio-fx.js';
 
 const canvas=document.getElementById('battlefield'), boot=document.getElementById('boot');
 try { initialize(); } catch(e){ console.error(e);boot.querySelector('span').textContent='无法启动这片战场：'+e.message+'。请尝试重新加载或确认设备支持 WebGL 2。'; }
@@ -23,6 +25,9 @@ function initialize(){
   let controls,ui;
   const sim=new BattleSim({});
   const figures=createUnitRenderer(scene);
+  const effects=createCombatEffects(scene);
+  const audio=createArcadeAudio();
+  document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
   figures.setViewCamera?.(camera);
   const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
   const selection=new THREE.Mesh(new THREE.RingGeometry(.86,1,40),new THREE.MeshBasicMaterial({color:0xe7cb87,transparent:true,opacity:.94,side:THREE.DoubleSide,depthWrite:false}));
@@ -50,7 +55,7 @@ function initialize(){
   function validPoint(x,z,t){return !world?.isObstacle?.(x,z,t?.radius||.5);}
   function addAt(type,t,x,z){
     const d=UNIT_BY_ID[type]; if(!d)return null;
-    if(mode==='campaign'&&t===0&&sim.getSummary().cost[0]+d.cost>activeLevel().budget){notify('军势不足，换一位同行者。');return null}
+    if(mode==='campaign'&&t===0&&sim.getSummary().cost[0]+d.cost>activeLevel().budget){notify('预算不足，请选择其他单位。');return null}
     if(!validPoint(x,z,d)){notify('此处没有足够的空间。');return null}
     const u=sim.addUnit(type,t,x,z);
     if(!u){notify(d.era==='modern'?'稀有科技单位每方最多五位。':'编队已满或位置不合适。');}
@@ -69,7 +74,7 @@ function initialize(){
   function exitPossess(){sim.setPossessed(null);controls?.setMode('observe');updateUI();}
   function loadMode(next=mode,index=levelIndex,fromDefault=true){
     exitPossess();mode=next==='campaign'||next==='challenge'?'campaign':'sandbox';levelIndex=Math.max(0,Math.min(LEVELS.length-1,Number(index)||0));
-    sim.reset();paused=false;speed=1;selectedId=null;team=0;orderMode=false;setupSnapshot=[];lastPhase='setup'; controls?.setPaused?.(false);
+    sim.reset();effects.reset();audio.reset();paused=false;speed=1;selectedId=null;team=0;orderMode=false;setupSnapshot=[];lastPhase='setup'; controls?.setPaused?.(false);
     changeWorld(activeLevel()?.map|| (next==='sandbox'?mapId:'plain'));
     field?.setLevel(activeLevel());
     if(mode==='campaign'){for(const v of activeLevel().enemy)placePreset(v.type,1,v.x,v.z)}
@@ -79,7 +84,7 @@ function initialize(){
   function snapshotSetup(){setupSnapshot=sim.units.filter(u=>u.alive).map(({type,team,x,z})=>({type,team,x,z}))}
   function replay(){
     if(sim.phase==='setup'){loadMode(mode,levelIndex);return}
-    exitPossess();sim.reset();for(const u of setupSnapshot)placePreset(u.type,u.team,u.x,u.z);selectedId=null;paused=false;orderMode=false;controls?.setPaused?.(false);lastPhase='setup';updateUI();
+    exitPossess();sim.reset();effects.reset();audio.reset();for(const u of setupSnapshot)placePreset(u.type,u.team,u.x,u.z);selectedId=null;paused=false;orderMode=false;controls?.setPaused?.(false);lastPhase='setup';updateUI();
   }
   function selected(){return sim.units.find(u=>u.id===selectedId&&u.alive)||null}
   function possessed(){return sim.units.find(u=>u.id===sim.possessedId&&u.alive)||null}
@@ -87,24 +92,24 @@ function initialize(){
     if(sim.phase==='over'){replay();return}
     if(sim.phase!=='setup')return;
     const s=sim.getSummary();if(!s.alive[0]||!s.alive[1]){notify('两方都需要至少一名单位。');return}
-    snapshotSetup();sim.start();paused=false;orderMode=false;notify('战幕已启，点选任意一位单位进入其视角。');updateUI();
+    snapshotSetup();sim.start();paused=false;orderMode=false;notify('战斗开始！点击任意单位进行第一人称操作。');updateUI();
   }
   function possess(){
     if(sim.phase!=='battle'){notify('开战后才能自由附身。');return}
     const u=selected();if(!u){notify('请先点选场中一位单位。');return}
-    if(!sim.setPossessed(u.id)&&sim.possessedId!==u.id){notify('这位单位暂时无法附身。');return}
+    if(!sim.setPossessed(u.id)&&sim.possessedId!==u.id){notify('该单位暂时无法控制。');return}
     orderMode=false;controls.setMode('possess');figures.setHidden?.(u.id);updateUI();
   }
   function clear(){if(sim.phase!=='setup'){replay();return}for(const u of [...sim.units])if(u.team===team&&(mode==='sandbox'||u.team===0))sim.removeUnit(u.id);selectedId=null;updateUI()}
-  function map(v){if(mode!=='sandbox'||sim.phase!=='setup')return;const saved=sim.units.filter(u=>u.alive).map(({type,team,x,z})=>({type,team,x,z}));sim.reset();selectedId=null;changeWorld(v);for(const u of saved)placePreset(u.type,u.team,u.x,u.z);controls.reset();updateUI()}
+  function map(v){if(mode!=='sandbox'||sim.phase!=='setup')return;const saved=sim.units.filter(u=>u.alive).map(({type,team,x,z})=>({type,team,x,z}));sim.reset();effects.reset();audio.reset();selectedId=null;changeWorld(v);for(const u of saved)placePreset(u.type,u.team,u.x,u.z);controls.reset();updateUI()}
   const handlers={
     mode(v){loadMode(v,0);},level(i){loadMode('campaign',i);},unit(v){if(UNIT_BY_ID[v])selectedType=v;updateUI();},team(v){team=mode==='campaign'?0:(Number(v)===1?1:0);updateUI();},
     map,start,pause(){if(sim.phase==='battle'){paused=!paused;controls?.setPaused?.(paused);updateUI();}},reset:replay,speed(v){speed=[.5,1,2,3].includes(Number(v))?Number(v):1;updateUI();},
-    possess,exitPossess,order(){if(sim.phase==='battle'&&!possessed()){orderMode=!orderMode;notify(orderMode?'选择地面上的行进标记。':'已取消行进标记。');updateUI();}},clear,
+    possess,exitPossess,audio(){audio.setEnabled(!audio.enabled);updateUI();},order(){if(sim.phase==='battle'&&!possessed()){orderMode=!orderMode;notify(orderMode?'选择地面上的行进标记。':'已取消行进标记。');updateUI();}},clear,
     remove(){const u=selected();if(sim.phase==='setup'&&u&&(mode==='sandbox'||u.team===0)){sim.removeUnit(u.id);selectedId=null;updateUI();}},
     sensitivity(v){controls?.setSensitivity?.(Number(v));},next(){if(mode==='campaign'&&levelIndex<LEVELS.length-1)loadMode('campaign',levelIndex+1);}
   };
-  function updateUI(){if(!ui)return;const summary=sim.getSummary();ui.update({phase:sim.phase,mode,levelIndex,levels:LEVELS,selectedType,team,summary,budget:activeLevel()?.budget??Infinity,paused,speed,possessed:possessed(),selectedUnit:selected(),orderMode,mapId,maps,unitTypes:UNIT_TYPES});}
+  function updateUI(){if(!ui)return;const summary=sim.getSummary();ui.update({phase:sim.phase,mode,levelIndex,levels:LEVELS,selectedType,team,summary,budget:activeLevel()?.budget??Infinity,paused,speed,possessed:possessed(),selectedUnit:selected(),orderMode,mapId,maps,unitTypes:UNIT_TYPES,feedback:sim.playerFeedback??null,touchScheme:controls?.getTouchScheme?.(),audioEnabled:audio.enabled});}
   function tap(cx,cy){
     if(possessed())return;
     const r=canvas.getBoundingClientRect();pointer.set((cx-r.left)/r.width*2-1,-(cy-r.top)/r.height*2+1);raycaster.setFromCamera(pointer,camera);
@@ -114,6 +119,7 @@ function initialize(){
     let location=ground?raycaster.intersectObject(ground,true)[0]?.point:null;
     if(!location){const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);location=raycaster.ray.intersectPlane(plane,new THREE.Vector3());}
     if(hit&&!orderMode){const id=hit.object.userData.unitId??hit.object.parent?.userData.unitId;selectedId=id;
+      const picked=selected();if(sim.phase==='setup'&&picked){selectedType=picked.type;if(mode==='sandbox')team=picked.team;}
       if(sim.phase==='battle'){possess();}else{updateUI();}return;
     }
     if(!location||Math.abs(location.x)>44||Math.abs(location.z)>44)return;
@@ -121,7 +127,7 @@ function initialize(){
       const t=mode==='campaign'?0:team;
       if(mode==='campaign'&&location.z<2){notify('请在己方的准备区域布置单位。');return;}
       const u=addAt(selectedType,t,location.x,location.z);
-      if(u){selectedId=u.id;notify(UNIT_BY_ID[u.type].name+' · 已入列');}
+      if(u){selectedId=u.id;notify(UNIT_BY_ID[u.type].name+' · 已部署');}
     }else if(sim.phase==='battle'&&orderMode){
       sim.setOrder(team,location.x,location.z);orderMode=false;deployUntil=performance.now()+3500;deployMarker.position.set(location.x,heightAt(location.x,location.z)+.07,location.z);notify('行进标记已设置。');
     }
@@ -135,15 +141,16 @@ function initialize(){
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;notify('图形连接中断，请重新载入游戏。')});
   loadMode('sandbox',0,true);
   boot.hidden=true;
-  window.__WAR_V1__={sim,handlers,get state(){return {mode,mapId,levelIndex,paused,speed,team,selectedId,...sim.getSummary()}},renderer,camera,scene,version:'0.1.0'};
+  window.__WAR_V1__={sim,handlers,get state(){return {mode,mapId,levelIndex,paused,speed,team,selectedId,touchScheme:controls.getTouchScheme?.(),...sim.getSummary()}},renderer,camera,scene,version:'0.2.0'};
   function loop(now){
     requestAnimationFrame(loop);const dt=Math.min(.1,Math.max(0,(now-lastTime)/1000));lastTime=now;sceneTime+=dt;
     const prior=possessed();controls.update(dt,prior,heightAt);
     if(sim.phase==='battle'&&!paused){sim.setInput(controls.getInput());sim.step(dt*speed);}
     const u=possessed();if(prior&&!u){controls.setMode('observe');figures.setHidden?.(null);notify('角色已离开本局，返回观战。');}
     figures.setHidden?.(u?.id??null);figures.sync(sim.units,dt,heightAt,u?.id??null);
+    effects.update(sim.events,sim.units,paused?0:dt,heightAt,u?.id??null);audio.update(sim.events,u?.id??null);
     world.update?.(dt,sceneTime);field.update(dt);
-    const focus=selected();
+    const focus=selected();figures.setSelected?.(focus?.id??null);
     if(focus&&!u){const t=UNIT_BY_ID[focus.type];selection.visible=true;selection.scale.setScalar(Math.max(.65,t.radius*1.7));selection.position.set(focus.x,heightAt(focus.x,focus.z)+.10,focus.z);}
     else selection.visible=false;
     deployMarker.visible=now<deployUntil;

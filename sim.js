@@ -21,7 +21,7 @@ export class BattleSim {
   }
   reset() {
     this.units=[]; this.phase='setup'; this.possessedId=null; this.elapsed=0; this.winner=null;
-    this.events=[]; this._event=0; this._time=0; this._acc=0; this._seq=1; this._byId=new Map();
+    this.events=[]; this._event=0; this._actionSeq=0; this._feedbackSeq=0; this.playerFeedback=null; this._time=0; this._acc=0; this._seq=1; this._byId=new Map();
     this._life=[0,0]; this._cost=[0,0]; this._tech=[0,0];
     this._orders=[null,null]; this._grid=Array.from({length:GRID*GRID},()=>[]);
     this._sides=[[],[]]; this._input=defaultInput(); this._fireTap=false; this._skillTap=false;
@@ -85,21 +85,32 @@ export class BattleSim {
     if(this.isObstacle?.(x,z))return null;
     const id=this._seq++, salt=(Math.imul(id^this.seed,2654435761)>>>0)/4294967296;
     x=clamp(x,-LIMIT+t.radius,LIMIT-t.radius); z=clamp(z,-LIMIT+t.radius,LIMIT-t.radius);
-    const u={id,type:t.id,team,x,z,y:finite(this.terrainHeight(x,z)),yaw:team===0?0:Math.PI,
+    const u={id,type:t.id,team,x,z,y:finite(this.terrainHeight(x,z)),yaw:team===0?Math.PI:0,
       hp:t.maxHp,maxHp:t.maxHp,armor:t.armor,magicResist:t.magicResist,damageType:t.damageType,alive:true,attackPulse:0,skillPulse:0,hitPulse:0,moveSpeed:0,
-      abilityName:t.abilityName,abilityCooldown:t.abilityCooldown,skillReadyIn:0,
+      abilityName:t.abilityName,abilityCooldown:t.abilityCooldown,attackName:t.attackName,skillReadyIn:0,attackReadyIn:.26+salt*.3,attackReady:false,
+      lastFeedback:null,lastAttackFeedback:null,lastSkillFeedback:null,actionFeedback:'',
+      attackFx:null,skillFx:null,actionKind:null,actionId:null,actionPhase:1,actionImpact:0,
+      _pendingAttack:null,_pendingSkill:null,_skillRetryUntil:0,
       ward:0,slow:0,haste:0,curse:0,attackTargetId:null,lastAction:'布阵',abilityReady:true,
       _type:t,_salt:salt,_target:null,_retarget:salt*.12,_cd:.26+salt*.3,_skill:0,_charge:0,_lastSlow:0,
       _sx:x,_sz:z,_dx:0,_dz:0,_damage:0,_healing:0};
     this.units.push(u); this._byId.set(id,u); this._life[team]++; this._cost[team]+=t.cost;
     if(t.era==='modern')this._tech[team]++;
-    return u;
+    this._orientSetup();return u;
   }
   removeUnit(id) {
     const u=this._byId.get(id); if(!u||this.phase!=='setup')return false;
     this._byId.delete(id); this.units.splice(this.units.indexOf(u),1); this._life[u.team]--; this._cost[u.team]-=u._type.cost;
     if(u._type.era==='modern')this._tech[u.team]--;
-    return true;
+    this._orientSetup();return true;
+  }
+  _orientSetup(){
+    // Display orientation only: all figures look toward the opposing team's center.
+    const totals=[[0,0,0],[0,0,0]];
+    for(const u of this.units){const c=totals[u.team];c[0]+=u.x;c[1]+=u.z;c[2]++;}
+    for(const u of this.units){const c=totals[1-u.team];const dx=c[2]?c[0]/c[2]-u.x:0,dz=c[2]?c[1]/c[2]-u.z:0;
+      u.yaw=dx*dx+dz*dz>.001?Math.atan2(dx,dz):u.team===0?Math.PI:0;
+    }
   }
   start() {
     if(this.phase!=='setup'||!this._life[0]||!this._life[1])return false;
@@ -110,9 +121,9 @@ export class BattleSim {
     return true;
   }
   setPossessed(id) {
-    if(id==null) {this.possessedId=null;this._input=defaultInput();this._fireTap=this._skillTap=false; return true;}
+    if(id==null) {this.possessedId=null;this.playerFeedback=null;this._input=defaultInput();this._fireTap=this._skillTap=false; return true;}
     const u=this._byId.get(id); if(this.phase!=='battle'||!u?.alive)return false;
-    this.possessedId=id;this._input={...defaultInput(),yaw:u.yaw}; this._fireTap=this._skillTap=false; return true;
+    this.possessedId=id;this.playerFeedback=null;this._input={...defaultInput(),yaw:u.yaw}; this._fireTap=this._skillTap=false; return true;
   }
   setInput(input={}) {
     const old=this._input;
@@ -150,85 +161,196 @@ export class BattleSim {
       }
     }
   }
-  _effect(kind,u,target,team=u?.team,x=target?.x??u?.x,z=target?.z??u?.z) {
+  _effect(kind,u,target,team=u?.team,x=target?.x??u?.x,z=target?.z??u?.z,details={}) {
     this.events.push({id:++this._event,time:this.elapsed,kind,sourceId:u?.id??null,targetId:target?.id??null,team,
-      ax:u?.x??x,az:u?.z??z,x,z});
+      ax:u?.x??x,az:u?.z??z,x,z,type:u?.type??null,archetype:u?._type?.archetype??null,
+      skillName:u?.abilityName??null,...details});
   }
   _damage(u,t,n) {
-    if(!t?.alive||t.team===u.team)return;
+    if(!t?.alive||t.team===u.team)return 0;
     const shield=t.ward>0?.65:1, curse=t.curse>0?1.12:1;
-    const defense=u.damageType==='magic'?t.magicResist:t.armor; n*=1-defense;
-    this._hurt.set(t,(this._hurt.get(t)||0)+Math.max(0,n)*shield*curse);
-    u._damage+=n*shield*curse;
+    const defense=u.damageType==='magic'?t.magicResist:t.armor; n=Math.max(0,n*(1-defense))*shield*curse;
+    this._hurt.set(t,(this._hurt.get(t)||0)+n);
+    u._damage+=n;return n;
   }
-  _restore(u,t,n) { if(t?.alive&&t.team===u.team){this._heal.set(t,(this._heal.get(t)||0)+n);u._healing+=Math.min(t.maxHp-t.hp,n); } }
+  _restore(u,t,n) {
+    if(!t?.alive||t.team!==u.team)return 0;
+    const amount=Math.max(0,Math.min(t.maxHp-t.hp-(this._heal.get(t)||0),n));
+    this._heal.set(t,(this._heal.get(t)||0)+n);u._healing+=amount;return amount;
+  }
   _reach(u,e) {return u._type.range+e._type.radius*.7;}
   _aim(u) {
-    const sy=Math.sin(u.yaw),cy=Math.cos(u.yaw);let pick=null,lowest=Infinity;
-    this._near(u.x,u.z,u._type.range+1.7,1-u.team,(e,d,dx,dz)=>{
-      if(d>this._reach(u,e)**2||!this._boardReach(u,e))return;
-      const l=Math.sqrt(d)||1, front=(sy*dx+cy*dz)/l;
-      if(l>1.25&&front<(u._type.kind==='melee'?.05:.58))return;
+    // The same abstract selection circle is used in both tablet and desktop play.
+    const sy=Math.sin(u.yaw),cy=Math.cos(u.yaw);let pick=null,lowest=Infinity,blocked=false,range=false,facing=false;
+    for(const e of this._sides[1-u.team]){
+      const dx=e._sx-u.x,dz=e._sz-u.z,d=dx*dx+dz*dz,l=Math.sqrt(d)||1,front=(sy*dx+cy*dz)/l;
+      if(l>1.25&&front<(u._type.kind==='melee'?.05:.58))continue;
+      facing=true;if(d>this._reach(u,e)**2){range=true;continue;}
+      if(!this._boardReach(u,e)){blocked=true;continue;}
       const rank=l+(1-front)*7;
       if(rank<lowest){lowest=rank;pick=e;}
-    });
-    return pick;
+    }
+    return {target:pick,reason:pick?null:blocked?'blocked':range?'range':facing?'empty':'aim'};
   }
-  _attack(u,t,manual) {
-    const a=u._type;
-    if(u._cd>0||!u.alive)return false;
-    if(!t) {if(manual){u.attackPulse=1;u.lastAction='挥空';u._cd=Math.min(.35,a.cooldown);this._effect('swing',u);}return false;}
-    if(dist2(u,t)>this._reach(u,t)**2||!this._boardReach(u,t))return false;
-    u._cd=a.cooldown; u.attackPulse=1;u.attackTargetId=t.id;u.lastAction=a.kind==='melee'?'碰撞':'符印'; 
-    if(u._type.archetype==='oracle'){
+  _feedback(u,action,status,message,fx=null,extra={}) {
+    const item={seq:++this._feedbackSeq,time:this.elapsed,action,status,message,targetId:fx?.targetId??null,
+      affected:0,actionId:fx?.seq??null,...extra};
+    u.lastFeedback=item;u.actionFeedback=message;
+    if(action==='attack')u.lastAttackFeedback=item;else u.lastSkillFeedback=item;
+    if(this.possessedId===u.id)this.playerFeedback={id:item.seq,time:item.time,kind:action==='attack'?'basic':'skill',
+      status:status==='cast'?'used':status==='no-injury'?'no_effect':status,text:message,sourceId:u.id,targetId:item.targetId,
+      affected:item.affected,reason:item.reason,damage:item.damage??0,healing:item.healing??0,actionId:item.actionId};
+  }
+  _missText(reason) {
+    return reason==='blocked'?'被地形挡住':reason==='range'?'超出行动距离':reason==='aim'?'前方没有可选目标':reason==='vanished'?'目标已离场':'没有可选目标';
+  }
+  _isSelfSkill(u) {
+    return ['guard','blade','bell','prism','oracle','giant','mammoth'].includes(u._type.archetype);
+  }
+  _newFx(u,target,action,manual,reason) {
+    const isSkill=action==='ability',archetype=u._type.archetype,self=isSkill&&this._isSelfSkill(u);
+    const duration=isSkill?.72:(u._type.kind==='melee'?.50:.60);
+    const windupTicks=isSkill?5:(u._type.kind==='melee'?6:7);
+    const impactTime=this.elapsed+windupTicks*DT;
+    const x=self?u.x:target?.x??clamp(u.x+Math.sin(u.yaw)*u._type.range,-LIMIT,LIMIT);
+    const z=self?u.z:target?.z??clamp(u.z+Math.cos(u.yaw)*u._type.range,-LIMIT,LIMIT);
+    const fx={seq:++this._actionSeq,kind:isSkill?'skill':'attack',archetype,sourceId:u.id,targetId:target?.id??null,
+      x,z,startedAt:this.elapsed,duration,impactAt:windupTicks*DT/duration,impactTime,outcome:'windup',phase:0,
+      manual,reason:reason??null,affected:0};
+    if(isSkill){u.skillFx=fx;u._pendingSkill=fx;u.skillPulse=1;}
+    else {u.attackFx=fx;u._pendingAttack=fx;u.attackPulse=1;u.attackTargetId=target?.id??null;}
+    if(manual){
+      this._effect('windup',u,target,u.team,x,z,{actionId:fx.seq,action,status:'windup'});
+      this._feedback(u,action,'windup',(isSkill?u.abilityName:u.attackName)+' · 准备释放',fx);
+    }
+    return fx;
+  }
+  _updateAction(u) {
+    for(const fx of [u.attackFx,u.skillFx])if(fx)fx.phase=clamp((this.elapsed-fx.startedAt)/fx.duration,0,1);
+    const a=u.attackFx?.phase<1?u.attackFx:null,b=u.skillFx?.phase<1?u.skillFx:null;
+    // Prefer the skill pose when basic and skill were started together.
+    const active=a&&b?(a.startedAt>b.startedAt?a:b):(a||b);
+    u.actionKind=active?.kind??null;u.actionId=active?.seq??null;u.actionPhase=active?.phase??1;u.actionImpact=active?.impactAt??0;
+  }
+  _attack(u,t,manual,reason=null,edge=false) {
+    if(!u.alive)return false;
+    if(u._cd>0||u._pendingAttack){
+      if(manual&&edge)this._feedback(u,'attack','cooldown',u.attackName+' · '+Math.max(.1,u._cd).toFixed(1)+' 秒后就绪',null,{reason:'cooldown'});
+      return false;
+    }
+    if(!manual&&(!t||dist2(u,t)>this._reach(u,t)**2||!this._boardReach(u,t)))return false;
+    u._cd=t?u._type.cooldown:Math.min(.36,u._type.cooldown);
+    this._newFx(u,t,'attack',manual,reason);return true;
+  }
+  _resolveAttack(u,fx) {
+    const a=u._type,t=this._byId.get(fx.targetId);
+    const eventBase={actionId:fx.seq,action:'attack'};
+    if(!t?.alive||t.team===u.team) {
+      fx.outcome='miss';fx.reason=fx.reason||(t?'vanished':'empty');
+      u.lastAction=a.attackName+'未命中';u.attackTargetId=null;
+      this._effect('swing',u,null,u.team,fx.x,fx.z,{...eventBase,status:'miss',reason:fx.reason,affected:0});
+      if(fx.manual)this._feedback(u,'attack','miss',u.lastAction+'：'+this._missText(fx.reason),fx,{reason:fx.reason});
+      return;
+    }
+    let healing=0,harm=0,count=1;
+    if(a.archetype==='oracle'){
       let p=null,m=5;this._near(u.x,u.z,7.5,u.team,e=>{let missing=e.maxHp-e.hp;if(missing>m){m=missing;p=e;}});
-      if(p){this._restore(u,p,14);this._effect('mend',u,p);}
+      if(p){healing=this._restore(u,p,14);this._effect('mend',u,p,u.team,p.x,p.z,{...eventBase,status:'hit',affected:1,healing});}
     }
     let damage=a.damage;
-    if(u._type.archetype==='hex')damage+=Math.min(25,t.maxHp*.05);
+    if(a.archetype==='hex')damage+=Math.min(25,t.maxHp*.05);
     if(u._charge>0){damage*=1.55;u._charge=0;}
-    this._damage(u,t,damage);
-    if(u._type.archetype==='frost')t.slow=Math.max(t.slow,2.2);
-    if(u._type.archetype==='spark'||u._type.archetype==='giant'||u._type.archetype==='mammoth'){
-      let count=0;this._near(t.x,t.z,u._type.archetype==='giant'?3.5:2.4,t.team,e=>{if(e.id!==t.id&&count<4){this._damage(u,e,damage*.36);count++;}});
+    harm+=this._damage(u,t,damage);
+    if(a.archetype==='frost')t.slow=Math.max(t.slow,2.2);
+    if(a.archetype==='spark'||a.archetype==='giant'||a.archetype==='mammoth'){
+      this._near(t.x,t.z,a.archetype==='giant'?3.5:2.4,t.team,e=>{if(e.id!==t.id&&count<5){harm+=this._damage(u,e,damage*.36);count++;}});
     }
-    this._effect(a.kind==='melee'?'clash':(u._type.archetype==='spark'?'bloom':u._type.archetype==='frost'?'frost':u._type.archetype==='hex'?'hex':'arc'),u,t);return true;
+    fx.outcome='hit';fx.affected=count;fx.x=t.x;fx.z=t.z;
+    u.attackTargetId=t.id;u.lastAction=a.attackName+'命中';
+    this._effect(a.kind==='melee'?'clash':(a.archetype==='spark'?'bloom':a.archetype==='frost'?'frost':a.archetype==='hex'?'hex':'arc'),
+      u,t,u.team,t.x,t.z,{...eventBase,status:'hit',affected:count,damage:harm,healing});
+    if(fx.manual)this._feedback(u,'attack','hit',a.attackName+'命中 '+t._type.name+(count>1?' · 波及 '+count+' 位':''),fx,
+      {affected:count,damage:harm,healing});
   }
-  _ability(u, target, manual){
-    if(u._skill>0)return false;
-    const a=u._type, ally=u.team, enemy=1-ally;
-    if(manual&&target&&dist2(u,target)>(a.range+2)**2)target=null;
-    const defensive=u._type.archetype==='guard'||u._type.archetype==='bell'||u._type.archetype==='prism'||u._type.archetype==='oracle'||u._type.archetype==='blade';
-    if(!defensive&&!target)return false;
-    let used=false;
-    switch(u._type.archetype) {
-      case 'guard':u.ward=Math.max(3.8,u.ward);used=true;break;
-      case 'blade':u.haste=Math.max(2.8,u.haste);u._charge=2.8;used=true;break;
+  _ability(u,target,manual,reason=null,edge=false){
+    if(!u.alive)return false;
+    const recovery=Math.max(u._skill,u._skillRetryUntil-this.elapsed,u._pendingSkill?u._pendingSkill.impactTime-this.elapsed:0);
+    if(recovery>1e-7||u._pendingSkill){
+      if(manual&&edge)this._feedback(u,'ability','cooldown',u.abilityName+(u._pendingSkill?' · 正在释放':' · '+Math.max(.1,recovery).toFixed(1)+' 秒后就绪'),null,{reason:'cooldown'});
+      return false;
+    }
+    const a=u._type;
+    if(!manual&&!target&&!this._isSelfSkill(u))return false;
+    if(!manual&&a.archetype==='oracle'){
+      let wounded=false;this._near(u.x,u.z,6.2,u.team,e=>{if(e.hp<e.maxHp-1)wounded=true;});
+      if(!wounded)return false;
+    }
+    this._newFx(u,target,'ability',manual,reason);return true;
+  }
+  _resolveAbility(u,fx){
+    const a=u._type, ally=u.team, enemy=1-ally,ar=a.archetype,self=this._isSelfSkill(u);
+    let target=this._byId.get(fx.targetId);if(!target?.alive||target.team!==enemy)target=null;
+    const affected=new Set();let damage=0,healing=0;
+    const hit=(e,n)=>{damage+=this._damage(u,e,n);affected.add(e.id);};
+    const heal=(e,n)=>{const result=this._restore(u,e,n);healing+=result;if(result>0)affected.add(e.id);return result;};
+    const veil=(e,sec)=>{e.ward=Math.max(e.ward,sec);affected.add(e.id);};
+    let x=self?u.x:target?.x??fx.x,z=self?u.z:target?.z??fx.z;
+    switch(ar) {
+      case 'guard':veil(u,3.8);break;
+      case 'blade':u.haste=Math.max(2.8,u.haste);u._charge=2.8;affected.add(u.id);break;
       case 'bell':case 'prism':
-        this._near(u.x,u.z,u._type.archetype==='prism'?6.4:5.5,ally,e=>{e.ward=Math.max(e.ward,u._type.archetype==='prism'?4:2.6); used=true;});break;
+        this._near(u.x,u.z,ar==='prism'?6.4:5.5,ally,e=>veil(e,ar==='prism'?4:2.6));break;
       case 'oracle':
-        this._near(u.x,u.z,6.2,ally,e=>{if(e.hp<e.maxHp-1){this._restore(u,e,27);used=true;}});break;
-      case 'hex':target.curse=Math.max(target.curse,4.5);this._damage(u,target,9+.035*target.maxHp);used=true;break;
+        this._near(u.x,u.z,6.2,ally,e=>{if(e.hp<e.maxHp-1){const n=heal(e,27);if(n>0)this._effect('mend',u,e,u.team,e.x,e.z,{actionId:fx.seq,action:'ability',status:'cast',affected:1,healing:n});}});break;
+      case 'hex':
+        if(target){target.curse=Math.max(target.curse,4.5);hit(target,9+.035*target.maxHp);}break;
       case 'frost':case 'mammoth':case 'giant':case 'spark': {
-        const nearSelf=u._type.archetype==='mammoth'||u._type.archetype==='giant',x=nearSelf?u.x:target.x,z=nearSelf?u.z:target.z;
-        let count=0;this._near(x,z,u._type.archetype==='giant'?5.2:4.5,enemy,e=>{if(count++>=9)return;
-          if(u._type.archetype==='frost'||u._type.archetype==='mammoth')e.slow=Math.max(e.slow,3.2);
-          this._damage(u,e,a.damage*.89);used=true;}); break;
+        // A self-centered skill does not require aiming. Aimed patterns need a selected target.
+        if(!self&&!target)break;
+        let count=0;this._near(x,z,ar==='giant'?5.2:4.5,enemy,e=>{if(count++>=9)return;
+          if(ar==='frost'||ar==='mammoth')e.slow=Math.max(e.slow,3.2);
+          hit(e,a.damage*.89);});break;
       }
-      default: {this._damage(u,target,a.damage*.92);let count=0;
-        this._near(target.x,target.z,4.8,enemy,e=>{if(e!==target&&count<2){this._damage(u,e,a.damage*.65);this._effect('arc',target,e,u.team);count++;}});
-        used=true;
+      default: {
+        if(!target)break;
+        hit(target,a.damage*.92);let count=0;
+        this._near(target.x,target.z,4.8,enemy,e=>{if(e!==target&&count<2){
+          const n=a.damage*.65;hit(e,n);
+          this._effect('arc',u,e,u.team,e.x,e.z,{actionId:fx.seq,action:'ability',status:'hit',affected:1,ax:target.x,az:target.z});count++;
+        }});
       }
     }
-    if(!used)return false;
-    switch(a.rider) {
-      case 'mend':this._restore(u,u,Math.max(8,a.maxHp*.065));break;
-      case 'veil':u.ward=Math.max(1.8,u.ward);break;
-      case 'haste':u.haste=Math.max(1.9,u.haste);break;
-      case 'slow':if(target)target.slow=Math.max(2.15,target.slow);break;
-      case 'mark':if(target)target.curse=Math.max(2.85,target.curse);break;
+    const used=affected.size>0;
+    if(used) {
+      switch(a.rider) {
+        case 'mend':heal(u,Math.max(8,a.maxHp*.065));break;
+        case 'veil':veil(u,1.8);break;
+        case 'haste':u.haste=Math.max(1.9,u.haste);affected.add(u.id);break;
+        case 'slow':if(target){target.slow=Math.max(2.15,target.slow);affected.add(target.id);}break;
+        case 'mark':if(target){target.curse=Math.max(2.85,target.curse);affected.add(target.id);}break;
+      }
+      // Clock starts at windup, matching the ordinary action cadence.
+      u._skill=Math.max(0,a.abilityCooldown-(this.elapsed-fx.startedAt));
+    } else {
+      // Visible failed gesture, but no long ability recharge or punishment for lack of targets.
+      u._skillRetryUntil=Math.max(u._skillRetryUntil,fx.startedAt+fx.duration);
     }
-    u._skill=a.abilityCooldown;u.skillPulse=1;u.lastAction=a.abilityName;u.attackPulse=Math.max(.6,u.attackPulse);this._effect('skill',u,target||u);return true;
+    const status=used?'cast':ar==='oracle'?'no-injury':'miss';
+    fx.outcome=status;fx.affected=affected.size;fx.x=x;fx.z=z;
+    const reason=status==='no-injury'?'no-injury':status==='miss'?(self?'empty':(fx.reason||'vanished')):null;
+    u.lastAction=used?a.abilityName:ar==='oracle'?'附近没有伤员':a.abilityName+'未命中';
+    this._effect('skill',u,self?null:target,u.team,x,z,{actionId:fx.seq,action:'ability',status,reason,affected:affected.size,damage,healing});
+    if(fx.manual){
+      const text=used?a.abilityName+'已释放 · '+(damage>0?'触及 ':healing>0?'治疗/辅助 ':'强化/守护 ')+affected.size+' 位':
+        ar==='oracle'?'附近没有伤员 · 技能冷却未消耗':a.abilityName+'：'+(self?'范围内没有对手':this._missText(reason))+' · 冷却未消耗';
+      this._feedback(u,'ability',status,text,fx,{reason,affected:affected.size,damage,healing});
+    }
+  }
+  _resolvePending(u){
+    // At the exact animation contact tick, resolve both accepted actions at most once.
+    const sk=u._pendingSkill,at=u._pendingAttack;
+    if(sk&&this.elapsed>=sk.impactTime-1e-9){u._pendingSkill=null;this._resolveAbility(u,sk);}
+    if(at&&this.elapsed>=at.impactTime-1e-9){u._pendingAttack=null;this._resolveAttack(u,at);}
   }
   _tick(){
     this.elapsed=++this._time*DT;
@@ -239,6 +361,7 @@ export class BattleSim {
       const tempo=this.fieldAt?clamp(finite(this.fieldAt(u.x,u.z),1),.55,1.5):1;
       u._cd=Math.max(0,u._cd-DT*tempo);u._skill=Math.max(0,u._skill-DT*tempo);u._charge=Math.max(0,u._charge-DT);
       u.ward=Math.max(0,u.ward-DT);u.slow=Math.max(0,u.slow-DT);u.curse=Math.max(0,u.curse-DT);u.haste=Math.max(0,u.haste-DT);
+      this._resolvePending(u);
       u._retarget-=DT;
       if(!u._target?.alive||u._retarget<=0){
         u._target=this._nearest(u,this._sides[1-u.team]);u._retarget=.26+.19*u._salt;
@@ -250,15 +373,15 @@ export class BattleSim {
         const sy=Math.sin(heading),cy=Math.cos(heading);dx=sy*inp.forward-cy*inp.strafe;dz=cy*inp.forward+sy*inp.strafe;walk=Math.min(1,Math.hypot(dx,dz));
         if(inp.attack||inp.ability||this._fireTap||this._skillTap) {
           const aim=this._aim(u);
-          if(inp.ability||this._skillTap)this._ability(u,aim,true);
-          if(inp.attack||this._fireTap)this._attack(u,aim,true);
+          if(inp.ability||this._skillTap)this._ability(u,aim.target,true,aim.reason,this._skillTap);
+          if(inp.attack||this._fireTap)this._attack(u,aim.target,true,aim.reason,this._fireTap);
         }
       }else if(t){
         let tx=t._sx,tz=t._sz;
         const ord=this._orders[u.team],d=dist2(u,t),inReach=d<=this._reach(u,t)**2&&this._boardReach(u,t);
         if(inReach){
           // Abilities and normal actions share a visual beat but not a global timer.
-          if(!u._skill&&u._cd<=.04)this._ability(u,t,false);
+          if(u._skill<1e-7&&u._cd<=.04&&!u._pendingSkill)this._ability(u,t,false);
           this._attack(u,t,false);
         }
         if(ord&&this.elapsed<ord.time&&((ord.x-u.x)**2+(ord.z-u.z)**2)>5){
@@ -286,7 +409,10 @@ export class BattleSim {
       let mag=Math.hypot(px,pz);
       if(mag>.9){px*=.9/mag;pz*=.9/mag;}
       u._dx=dx+px*4;u._dz=dz+pz*4;
-      u.moveSpeed=Math.hypot(dx,dz);u.skillReadyIn=u._skill;u.abilityReady=u._skill<.001;
+      u.moveSpeed=Math.hypot(dx,dz);
+      u.attackReadyIn=Math.max(u._cd,u._pendingAttack?u._pendingAttack.impactTime-this.elapsed:0);u.attackReady=u.attackReadyIn<.001&&!u._pendingAttack;
+      u.skillReadyIn=Math.max(u._skill,u._skillRetryUntil-this.elapsed,u._pendingSkill?u._pendingSkill.impactTime-this.elapsed:0,0);u.abilityReady=u.skillReadyIn<.001&&!u._pendingSkill;
+      this._updateAction(u);
     }
     this._fireTap=this._skillTap=false;
     for(const u of this.units){

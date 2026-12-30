@@ -31,6 +31,7 @@ def run():
           if i:touch('[data-act="next"]')
           state=ev('window.__WAR_V1__.state')
           assert state['levelIndex']==i and state['mapId']==board and state['alive']==[0,count],(state,count)
+          assert ev('__WAR_V1__.sim.units.every(u=>u.team===1 && Math.cos(u.yaw)>.99)'), 'red starting facing not +Z'
           assert pg.locator('.w-op-title h1').inner_text()==name
           assert pg.locator('.w-map-lock').is_visible()
           assert int(pg.locator('.w-budget strong').inner_text().replace(',',''))==budget
@@ -65,6 +66,7 @@ def run():
         for k in range(6):
           fieldTap(1)
           assert ev('__WAR_V1__.state.alive[0]')==1+k
+          assert ev('''()=>{const us=__WAR_V1__.sim.units;return us.every(u=>{const opp=us.filter(v=>v.team!==u.team);const dx=opp.reduce((s,v)=>s+v.x,0)/opp.length-u.x,dz=opp.reduce((s,v)=>s+v.z,0)/opp.length-u.z;return (Math.sin(u.yaw)*dx+Math.cos(u.yaw)*dz)/Math.hypot(dx,dz)>.995;});}'''), 'formation did not face opposing team center'
         fieldTap(1);assert ev('__WAR_V1__.state.alive[0]')==6
         assert pg.locator('.w-budget strong').inner_text()=='30'
         touch('[data-act="start"]')
@@ -73,7 +75,7 @@ def run():
         result=ev("""()=>{const s=__WAR_V1__.sim;for(let k=0;k<5000&&s.phase==='battle';k++)s.step(.1);return {phase:s.phase,winner:s.winner};}""")
         assert result['phase']=='over',result
         pg.locator('.w-result').wait_for(state='visible',timeout=12000)
-        assert pg.locator('.w-result h2').inner_text()==('此役告捷' if result['winner']==0 else '此役未捷')
+        assert pg.locator('.w-result h2').inner_text()==('挑战成功' if result['winner']==0 else '挑战失败')
         if result['winner']==0:
             touch('[data-act="advance"]'); assert ev('__WAR_V1__.state.levelIndex')==1
         else:

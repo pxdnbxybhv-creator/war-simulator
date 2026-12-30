@@ -84,8 +84,8 @@ def run():
       clicked(p,'[data-act="start"]');touch_unit(p,ctx,0);await_condition(p,'W.sim.possessedId!=null');assert p.locator('.zc-control-layer').is_visible() and p.locator('.zc-stick').is_visible()
       await_condition(p,'W.camera.position.y>0.2&&W.camera.position.y<8')
       pos0=p.evaluate('W.sim.units.find(u=>u.id===W.sim.possessedId).x');yaw=p.evaluate('W.camera.getWorldDirection(new T.Vector3()).x')
-      print('Touch down elements',p.evaluate('[[130,540],[740,405]].map(([x,y])=>document.elementFromPoint(x,y)?.outerHTML.slice(0,100))'),flush=True)
-      touch('touchStart',[(0,130,540)]);touch('touchMove',[(0,160,490)]);touch('touchStart',[(0,160,490),(1,740,405)]);touch('touchMove',[(0,160,490),(1,650,406)]);
+      r=p.locator('.zc-stick').bounding_box();jx=r['x']+r['width']/2;jy=r['y']+r['height']/2
+      touch('touchStart',[(0,jx,jy)]);touch('touchMove',[(0,jx+30,jy-66)]);touch('touchStart',[(0,jx+30,jy-66),(1,740,405)]);touch('touchMove',[(0,jx+30,jy-66),(1,650,406)]);
       await_condition(p,'W.sim._input.forward>.4');print('Touch sim input',p.evaluate('W.sim._input'),flush=True)
       await_condition(p,f'Math.abs(W.camera.getWorldDirection(new T.Vector3()).x-({yaw}))>.03')
       await_condition(p,f'Math.abs(W.sim.units.find(u=>u.id===W.sim.possessedId).x-({pos0}))>.03');touch('touchEnd',[])
