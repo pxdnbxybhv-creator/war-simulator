@@ -1,0 +1,62 @@
+// Original fictional play values, in board units / seconds. Not physical measurements.
+const entries = [
+  // id, name, era, kind, cost, vitality, pace, reach, impact, period, body, eye-scale, accent, skill, cooldown, role
+  ['guard','盾卫','classic','melee',65,145,3.15,1.8,15,.90,.54,1.85,'#c39754','守望',6,'举起徽盾，暂时化解受到的冲击。便宜、可靠的阵容基石。'],
+  ['blade','游刃客','classic','melee',80,85,4.90,1.75,18,.70,.43,1.75,'#d58a68','流步',6,'步伐轻快；发动流步时短暂提速，下一击留下余响。'],
+  ['bow','翠弓手','classic','ranged',95,77,3.35,12.5,19,1.05,.43,1.80,'#98bba0','双叶',7,'叶纹印记能跃向附近的第二个敌方单位。'],
+  ['giant','岩脊巨人','classic','melee',420,610,2.38,3.75,48,1.48,1.12,4.65,'#ba9772','地鸣',9,'地鸣波向四周扩散；巨大的身形也让它容易受到夜咒影响。'],
+  ['mammoth','霜原猛犸','classic','melee',380,475,3.10,3.15,42,1.40,1.15,3.75,'#c2b19b','霜蹄',8,'霜蹄惊起周围的符雪，令附近单位暂时迟缓。'],
+  ['spark','焰彩师','powder','ranged',150,93,3.00,11,27,1.44,.48,1.85,'#eb995e','烟花盛放',8,'施放彩焰时会溅出火花。盛放将火花扩展成一圈。'],
+  ['bell','鸣雾鼓手','powder','support',115,118,3.27,7.2,11,1.15,.51,1.82,'#ddb66a','雾幕',9,'敲响雾鼓，让附近友军暂时披上一层薄雾护符。'],
+  ['frost','霜纹师','magic','ranged',125,83,3.16,10.0,17,1.05,.44,1.88,'#8fc9d7','冰环',8,'霜印让被触及的单位迟缓；冰环同时波及邻近单位。'],
+  ['hex','夜咒使','magic','ranged',160,81,3.20,11.5,13,1.42,.45,1.83,'#be90cb','残月',9,'诅咒随对手生命上限增强，有机会撼动远比自己昂贵的王牌。'],
+  ['oracle','星灯祭司','magic','support',145,91,3.10,8.2,11,1.28,.45,1.87,'#d8bc86','星灯',8,'举灯为身边的受伤友军回复生命；无伤员时仍可对敌。'],
+  ['pulse','弧光行者','modern','ranged',315,145,4.00,14.0,31,.91,.55,1.95,'#7ecbd1','折光',8,'身披导光披风的稀有访客；折光在命中后跃向邻近敌人。'],
+  ['prism','棱镜守卫','modern','support',330,310,2.75,8.0,30,1.48,.75,2.45,'#9aabc9','棱镜场',10,'沉重的棱镜框架可为身旁的盟友短暂分担压力。']
+];
+
+// Additional guilds reuse basic silhouettes/actions, not a simple price multiplier:
+// each has its own body, tempo, price, reach and a second named skill rider.
+const guilds=[
+ // id,name,era,base,cost,hp,speed,reach,impact,period,body,height,color,skill,skillCD,secondary,description
+ ['sentinel','门柱卫','classic','guard',115,245,2.45,2.10,21,1.27,.68,2.14,'#bba77c','门庭长明',8,'mend','举盾时恢复少量生命；坚韧却不擅长赶路。'],
+ ['skater','疾铃舞者','classic','blade',60,58,5.25,1.35,12,.64,.35,1.63,'#dfab74','雀跃',5,'veil','流步时还会短暂披上护符，能从狭窄角落钻过。'],
+ ['horn','回声号手','classic','bell',130,115,3.85,6.60,13,1.12,.47,1.82,'#b8aa76','传声',9,'haste','号声为同伴分发护符，自己也会借回声提速。'],
+ ['oak','橡木长老','classic','giant',350,510,2.05,3.4,43,1.55,1.02,4.05,'#9eaa75','根之声',9,'mend','枝叶随地鸣起舞，每次施放可回复自身生命。'],
+ ['ibex','岩角骑手','classic','mammoth',255,252,4.05,2.55,34,1.24,.76,2.75,'#c99e73','蹄间白霜',7,'haste','蹄霜迟缓附近对手，岩角坐骑借势提高步速。'],
+ ['cinder','余烬伞匠','powder','spark',175,80,3.65,11.65,32,1.46,.41,1.78,'#d78978','伞上繁花',8,'mark','撑开焰伞令火花飞溅，余烬给主目标留下短时易伤印记。'],
+ ['lantern','花灯掌柜','powder','oracle',118,82,3.7,7.3,10,1.16,.42,1.73,'#e7aa62','团灯',7,'veil','把灯火分给身边的伤员，自己获得短暂雾幕。'],
+ ['ribbon','彩带走索人','powder','bow',105,70,4.20,10.35,18,.91,.38,1.66,'#d6a7c1','绸鸢',7,'slow','连缀的彩带能留下缓速结，代价是生命较低。'],
+ ['drumtower','巡游鼓楼','powder','giant',455,555,1.92,3.95,57,1.68,1.14,4.27,'#ba8b64','百鼓齐鸣',11,'veil','整座巡游鼓楼共鸣，震荡之后短暂进入护符状态。'],
+ ['flint','炫火舞娘','powder','blade',100,80,4.66,1.9,22,.82,.44,1.82,'#e59869','焰步',6,'mend','炫火在脚边绽开，流步和微量恢复同时生效。'],
+ ['smokesuit','雾袍扈从','powder','guard',95,150,3.60,1.85,16,.89,.51,1.85,'#a4a894','烟云衣',7,'haste','雾袍展开后会提速并提供护符；适合需要早到的场合。'],
+ ['gong','金锣巡使','powder','bell',145,132,2.95,7.80,14,1.22,.52,1.88,'#d2aa66','金声',10,'mend','金锣保护身旁友军，也慢慢修补自己肩上的旧裂纹。'],
+ ['firebird','火树鸢师','powder','pulse',275,119,3.75,12.95,27,.97,.50,1.92,'#e9b96e','火树银花',8,'haste','以焰火纸鸢传递弧光；彩焰回跳后，鸢师短时提速。'],
+ ['thorn','荆枝花使','magic','bow',105,78,3.4,11.25,19,1.04,.43,1.80,'#b596aa','绽棘',7,'mark','会连跳的花苞让主目标短时易伤。'],
+ ['sage','潮汐贤者','magic','oracle',205,133,2.85,8.75,13,1.27,.51,1.98,'#9bc1bd','回潮',8,'mend','恢复周围伤员的同时，潮纹还会抚平自己的伤痕。'],
+ ['mirror','镜廊执事','magic','prism',235,215,2.65,7.50,22,1.35,.58,2.07,'#aea0d6','映廊',8,'mend','在镜廊内为队友布下薄盾，并恢复自身少量生命。'],
+ ['wisp','逐月精灵','magic','blade',90,60,5.40,1.65,17,.68,.34,1.58,'#9ecfd1','月步',5,'slow','月光使精灵步伐变快，身边的选中对手却会慢下来。'],
+ ['golem','琉璃傀儡','magic','giant',450,555,2.68,3.65,50,1.52,1.05,4.21,'#80c2c0','晶潮',10,'slow','琉璃晶潮伴随地鸣；被标记的对手短时迟缓。'],
+ ['elk','银枝鹿王','magic','mammoth',335,345,3.70,3.15,38,1.30,.94,3.14,'#a9b7d2','霜枝',8,'veil','霜枝迟缓附近单位，免伤护符则暂时庇护鹿王。'],
+ ['eclipse','食梦祭使','magic','hex',190,77,3.50,12.15,15,1.53,.43,1.90,'#b78db3','蚀梦',10,'mend','靠月蚀印记撼动大个子，再收回一小束生命。']
+];
+const base=Object.fromEntries(entries.map(row=>[row[0],row]));
+const original=entries.map(row=>[...row,row[0],null]);
+const variants=guilds.map(([id,name,era,archetype,cost,hp,speed,range,damage,period,radius,height,color,skill,cd,rider,description])=>
+ [id,name,era,base[archetype][3],cost,hp,speed,range,damage,period,radius,height,color,skill,cd,description,archetype,rider]);
+// Percent reduction in fictional board-game damage (ordinary attacks & skill damage).
+// The two defenses never stack on the same hit; temporary magical buffs are separate.
+const wards={
+ guard:[25,6,'physical'],blade:[8,12,'physical'],bow:[5,12,'physical'],giant:[24,3,'physical'],mammoth:[16,12,'physical'],
+ spark:[6,18,'magic'],bell:[8,23,'magic'],frost:[3,24,'magic'],hex:[2,28,'magic'],oracle:[6,20,'magic'],pulse:[10,10,'magic'],prism:[26,12,'physical'],
+ sentinel:[32,2,'physical'],skater:[4,9,'physical'],horn:[11,16,'magic'],oak:[18,20,'physical'],ibex:[14,16,'physical'],
+ cinder:[5,17,'magic'],lantern:[4,20,'magic'],ribbon:[4,12,'physical'],drumtower:[30,2,'physical'],flint:[6,15,'physical'],smokesuit:[18,17,'physical'],gong:[14,17,'physical'],firebird:[5,17,'magic'],
+ thorn:[8,19,'physical'],sage:[6,25,'magic'],mirror:[10,32,'magic'],wisp:[2,22,'magic'],golem:[20,16,'magic'],elk:[15,19,'physical'],eclipse:[4,30,'magic']
+};
+export const UNIT_TYPES = Object.freeze(original.concat(variants).map(([id,name,era,kind,cost,maxHp,speed,range,damage,cooldown,radius,height,color,abilityName,abilityCooldown,description,archetype,rider]) => {
+ const [ar,mr,damageType]=wards[id];
+ return Object.freeze({id,name,era,kind,cost,maxHp,speed,range,damage,cooldown,radius,height,color,abilityName,abilityCooldown,description,archetype,rider,armor:ar/100,magicResist:mr/100,damageType});
+}));
+export const UNIT_BY_ID = Object.freeze(Object.fromEntries(UNIT_TYPES.map(t=>[t.id,t])));
+export const TEAM_CAP = 180;
+export const MODERN_CAP = 5;

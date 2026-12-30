@@ -1,0 +1,10 @@
+{
+  "type": "module",
+  "private": true,
+  "name": "war-simulator",
+  "version": "0.1.0",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "test": "node tests/sim.mjs && node tests/levels.mjs && node tests/world.mjs"
+  }
+}

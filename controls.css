@@ -1,0 +1,28 @@
+/* Touch controls are ornaments in the frame, not a dashboard. */
+.zc-control-layer{--zc-scale:1;position:fixed;inset:0;z-index:6;pointer-events:none;user-select:none;-webkit-user-select:none;color:#f6e3be;font-family:ui-serif,"Songti SC","STSong",serif}
+.zc-control-layer[hidden],.zc-control-layer [hidden]{display:none!important}
+.zc-control-layer *{box-sizing:border-box}
+.zc-possessed{cursor:crosshair}
+.zc-stick,.zc-action-bank{display:none}
+.zc-touch .zc-stick{display:grid;place-items:center;position:fixed;left:calc(env(safe-area-inset-left,0px) + 86px);top:calc(100% - env(safe-area-inset-bottom,0px) - 86px);transform:translate(-50%,-50%);width:calc(105px * var(--zc-scale));aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at center,#302d2370 0 31%,transparent 32%),radial-gradient(circle,transparent 61%,#e9c39777 62% 63%,transparent 64%);border:1px solid #e3ba8f62;box-shadow:inset 0 0 11px #1d201c48,0 1px 8px #211e191f;opacity:.82;touch-action:none}
+.zc-stick.zc-engaged{opacity:1}
+.zc-stick-rose{position:absolute;width:77%;height:77%;border-radius:50%;background:repeating-conic-gradient(from -2deg,#ede1bf9c 0deg 3deg,transparent 3deg 45deg);mask:radial-gradient(transparent 62%,#000 64%);-webkit-mask:radial-gradient(transparent 62%,#000 64%)}
+.zc-stick-thumb{position:absolute;width:42%;height:42%;border:1px solid #e4c393bd;border-radius:50%;background:radial-gradient(ellipse at 34% 25%,#c7b89192,#6a655bbc 60%,#49423bcd);box-shadow:inset 0 0 0 3px #564d415c,0 3px 6px #261c1766;will-change:transform}
+.zc-touch .zc-action-bank{display:flex;position:absolute;align-items:flex-end;gap:16px;right:max(29px,env(safe-area-inset-right));bottom:max(35px,env(safe-area-inset-bottom));pointer-events:none}
+.zc-emblem,.zc-adjust,.zc-lock{pointer-events:auto;touch-action:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent;color:inherit;font-family:inherit;cursor:pointer}
+.zc-emblem{position:relative;display:grid;place-content:center;justify-items:center;padding:0;width:calc(65px * var(--zc-scale));aspect-ratio:1;border-radius:44% 48% 43% 47% / 50% 46% 50% 45%;transform:rotate(-5deg);border:1px solid #d9bc899c;background:radial-gradient(ellipse at 35% 25%,#766a51cc,#34352ee0 80%);box-shadow:inset 0 0 0 3px #302e285e,0 3px 6px #1f1a1761;text-shadow:0 1px 2px #171a10}
+.zc-emblem::before{content:"";position:absolute;inset:5px;border:1px dashed #ecce9f55;border-radius:inherit;pointer-events:none}
+.zc-emblem i,.zc-emblem b{font-style:normal;transform:rotate(5deg);line-height:1;pointer-events:none}
+.zc-emblem i{font-size:calc(22px * var(--zc-scale));color:#ffdc8e}.zc-emblem b{font-size:calc(12px * var(--zc-scale));letter-spacing:.12em;margin-top:4px}
+.zc-main-action{width:calc(78px * var(--zc-scale));background:radial-gradient(ellipse at 34% 28%,#ac7750de,#664431e0 78%);border-color:#f4c28cb2}
+.zc-power{margin-bottom:32px}.zc-power i{color:#b7e8dc}
+.zc-emblem.zc-engaged{filter:brightness(1.28);transform:rotate(-5deg) scale(.95)}
+.zc-foot{position:fixed;bottom:max(calc(env(safe-area-inset-bottom) + 6px),10px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.zc-desktop-legend{font:11px/1.3 system-ui,sans-serif;letter-spacing:.06em;color:#f6efdbee;text-shadow:0 1px 4px #161811,0 1px 2px #161811}
+.zc-touch .zc-desktop-legend{display:none}.zc-adjust{display:flex;align-items:center;gap:4px;padding:0 8px;min-height:36px;background:#302c24bb;border:1px solid #c9b18177;border-radius:15px 8px 13px 8px;box-shadow:0 1px 4px #20190e5c;font-size:11px;letter-spacing:.08em}.zc-touch .zc-adjust{min-width:44px;min-height:44px}
+.zc-calibrate{position:absolute;pointer-events:auto;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(248px,76vw);padding:13px 16px;border:1px solid #a98f64;background:linear-gradient(107deg,#392e23f7,#302e26f7);border-radius:4px 15px 5px 11px;box-shadow:0 5px 18px #16150e59;white-space:normal;font-size:13px;color:#fff2d9}
+.zc-calibrate strong{font-size:16px;letter-spacing:.14em}.zc-calibrate label{display:block;margin:8px 0 3px;font:12px/1.5 system-ui,sans-serif}.zc-calibrate output{float:right;font-variant-numeric:tabular-nums;color:#e3be86}.zc-calibrate input{width:100%;height:26px;margin:0;accent-color:#d7ae75;touch-action:pan-x}.zc-calibrate .zc-size-wrap,.zc-touch .zc-lock{display:none}.zc-touch .zc-size-wrap{display:block}
+.zc-lock{padding:4px 7px;border:1px solid #a48a61;border-radius:4px;background:#524837;font-size:12px}.zc-announce{display:block;font-size:11px;margin-top:6px;opacity:.83}
+.zc-control-layer :focus-visible{outline:2px solid #f4dc9b;outline-offset:3px}
+@media (max-height:480px){.zc-touch .zc-stick{left:calc(env(safe-area-inset-left) + 66px);top:calc(100% - env(safe-area-inset-bottom) - 66px);width:calc(88px * var(--zc-scale))}.zc-touch .zc-action-bank{right:max(16px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));gap:10px}.zc-emblem{width:calc(53px * var(--zc-scale))}.zc-main-action{width:calc(63px * var(--zc-scale))}.zc-power{margin-bottom:14px}.zc-foot{bottom:max(3px,env(safe-area-inset-bottom))}}
+@media (prefers-reduced-motion:reduce){.zc-emblem.zc-engaged{transform:rotate(-5deg)}}

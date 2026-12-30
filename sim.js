@@ -1,0 +1,312 @@
+import {UNIT_BY_ID, TEAM_CAP, MODERN_CAP} from './units.js';
+
+const HZ = 30, DT = 1/HZ, LIMIT=45, CELL=4, GRID=24, TAU=Math.PI*2;
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+const finite=(x,d=0)=>Number.isFinite(x)?x:d;
+const validTeam=t=>t===0||t===1;
+const dist2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
+const cell=x=>clamp(Math.floor((x+LIMIT)/CELL),0,GRID-1);
+const key=(x,z)=>cell(x)+cell(z)*GRID;
+const deltaAngle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+const defaultInput=()=>({forward:0,strafe:0,yaw:0,attack:false,ability:false});
+const getType=id=>Object.hasOwn(UNIT_BY_ID,id)?UNIT_BY_ID[id]:null;
+
+export class BattleSim {
+  constructor({terrainHeight, terrainModifier, fieldAt, isObstacle, seed=1905}={}) {
+    this.terrainHeight=typeof terrainHeight==='function'?terrainHeight:()=>0;
+    this.terrainModifier=typeof terrainModifier==='function'?terrainModifier:null;
+    this.fieldAt=typeof fieldAt==='function'?fieldAt:null;
+    this.seed=Number.isFinite(seed)?seed>>>0:1905;
+    this.reset();this.setTerrain(this.terrainHeight,isObstacle);
+  }
+  reset() {
+    this.units=[]; this.phase='setup'; this.possessedId=null; this.elapsed=0; this.winner=null;
+    this.events=[]; this._event=0; this._time=0; this._acc=0; this._seq=1; this._byId=new Map();
+    this._life=[0,0]; this._cost=[0,0]; this._tech=[0,0];
+    this._orders=[null,null]; this._grid=Array.from({length:GRID*GRID},()=>[]);
+    this._sides=[[],[]]; this._input=defaultInput(); this._fireTap=false; this._skillTap=false;
+    this._hurt=new Map();this._heal=new Map();
+    return this;
+  }
+  // Static game-board masks. Call once after a map change; masks contain no external data.
+  setTerrain(heightAt,isObstacle=null) {
+    this.terrainHeight=typeof heightAt==='function'?heightAt:()=>0;
+    this.isObstacle=typeof isObstacle==='function'?isObstacle:null;
+    this._nav=new Uint8Array(45*45); this._terrain=new Float32Array(45*45);this._hasBlocks=false;this._hasHills=false;
+    const x0=finite(this.terrainHeight(0,0));
+    for(let z=0;z<45;z++)for(let x=0;x<45;x++){
+      let wx=x*2-44,wz=z*2-44,i=x+z*45;this._terrain[i]=finite(this.terrainHeight(wx,wz));
+      this._nav[i]=this.isObstacle?.(wx,wz)?1:0;
+      if(this._nav[i])this._hasBlocks=true;if(Math.abs(this._terrain[i]-x0)>.25)this._hasHills=true;
+    }
+    for(const u of this.units){u._path=null;u.y=finite(this.terrainHeight(u.x,u.z));}
+    return this;
+  }
+  _tile(x,z){return clamp(Math.floor((x+45)/2),0,44)+45*clamp(Math.floor((z+45)/2),0,44);}
+  _boardReach(u,t) {
+    // Crests act like board-game screens; sigils can travel through a crest but not a house.
+    if(!this._hasBlocks&&!this._hasHills)return true;
+    const d=Math.hypot(t.x-u.x,t.z-u.z);
+    if(d<2)return true;
+    const spirit=u._type.era==='magic'||u._type.archetype==='bell', ground=Math.max(u.y,t.y)+1.05;
+    const steps=Math.max(2,Math.ceil(d/1.35));
+    for(let i=1;i<steps;i++){let k=i/steps,x=u.x+(t.x-u.x)*k,z=u.z+(t.z-u.z)*k;
+      if(this._hasBlocks&&this.isObstacle(x,z))return false;
+      if(this._hasHills&&!spirit&&this._terrain[this._tile(x,z)]>ground)return false;
+    }
+    return true;
+  }
+  _nudgePath(u,tx,tz) {
+    // A short path on the 45x45 board, only rebuilt when a unit encounters a prop.
+    if(!this._hasBlocks)return null;
+    const cellNum=this._tile(u.x,u.z), goal=this._tile(tx,tz);let path=u._path;
+    if(path?.length&&Math.hypot(tx-u._goalX,tz-u._goalZ)>5)path=u._path=null;
+    while(path?.length){const v=path[path.length-1],x=v%45*2-44,z=Math.floor(v/45)*2-44;
+      if(Math.hypot(x-u.x,z-u.z)>1.0)return {x,z};path.pop();}
+    const dx=tx-u.x,dz=tz-u.z,len=Math.hypot(dx,dz)||1;
+    if(len<.6)return null;
+    if(!this.isObstacle(u.x+dx/len*Math.min(len,1.6),u.z+dz/len*Math.min(len,1.6))&&!this._nav[this._tile(u.x+dx/len*Math.min(len,2.4),u.z+dz/len*Math.min(len,2.4))])return null;
+    if(u._routeAfter>this.elapsed)return null;u._routeAfter=this.elapsed+.25;
+    const n=2025,prev=new Int16Array(n).fill(-1),queue=new Int16Array(n);let start=0,end=1,best=cellNum;
+    queue[0]=cellNum;prev[cellNum]=cellNum; let bestD=1e9;
+    while(start<end){const c=queue[start++],cx=c%45,cz=Math.floor(c/45);
+      const dd=(cx-goal%45)**2+(cz-Math.floor(goal/45))**2;if(dd<bestD){best=c;bestD=dd;}if(c===goal)break;
+      for(const [ox,oz] of [[1,0],[-1,0],[0,1],[0,-1]]){let xx=cx+ox,zz=cz+oz;if(xx<0||xx>=45||zz<0||zz>=45)continue;
+        let j=xx+zz*45;if(prev[j]>=0||this._nav[j])continue;prev[j]=c;queue[end++]=j;}
+    }
+    path=[];for(let c=best;c!==cellNum&&prev[c]>=0;c=prev[c])path.push(c);
+    u._path=path;u._goalX=tx;u._goalZ=tz;
+    if(path.length){const v=path[path.length-1];return {x:v%45*2-44,z:Math.floor(v/45)*2-44};}
+    return null;
+  }
+  addUnit(type,team,x,z) {
+    const t=getType(type);
+    if(this.phase!=='setup'||!t||!validTeam(team)||!Number.isFinite(x)||!Number.isFinite(z)||this._life[team]>=TEAM_CAP||(t.era==='modern'&&this._tech[team]>=MODERN_CAP)) return null;
+    if(this.isObstacle?.(x,z))return null;
+    const id=this._seq++, salt=(Math.imul(id^this.seed,2654435761)>>>0)/4294967296;
+    x=clamp(x,-LIMIT+t.radius,LIMIT-t.radius); z=clamp(z,-LIMIT+t.radius,LIMIT-t.radius);
+    const u={id,type:t.id,team,x,z,y:finite(this.terrainHeight(x,z)),yaw:team===0?0:Math.PI,
+      hp:t.maxHp,maxHp:t.maxHp,armor:t.armor,magicResist:t.magicResist,damageType:t.damageType,alive:true,attackPulse:0,skillPulse:0,hitPulse:0,moveSpeed:0,
+      abilityName:t.abilityName,abilityCooldown:t.abilityCooldown,skillReadyIn:0,
+      ward:0,slow:0,haste:0,curse:0,attackTargetId:null,lastAction:'布阵',abilityReady:true,
+      _type:t,_salt:salt,_target:null,_retarget:salt*.12,_cd:.26+salt*.3,_skill:0,_charge:0,_lastSlow:0,
+      _sx:x,_sz:z,_dx:0,_dz:0,_damage:0,_healing:0};
+    this.units.push(u); this._byId.set(id,u); this._life[team]++; this._cost[team]+=t.cost;
+    if(t.era==='modern')this._tech[team]++;
+    return u;
+  }
+  removeUnit(id) {
+    const u=this._byId.get(id); if(!u||this.phase!=='setup')return false;
+    this._byId.delete(id); this.units.splice(this.units.indexOf(u),1); this._life[u.team]--; this._cost[u.team]-=u._type.cost;
+    if(u._type.era==='modern')this._tech[u.team]--;
+    return true;
+  }
+  start() {
+    if(this.phase!=='setup'||!this._life[0]||!this._life[1])return false;
+    this.phase='battle'; this._input=defaultInput(); this._acc=0; this._index();
+    for(const u of this.units) {
+      const other=this._nearest(u,this._sides[1-u.team]); if(other)u.yaw=Math.atan2(other.x-u.x,other.z-u.z);
+    }
+    return true;
+  }
+  setPossessed(id) {
+    if(id==null) {this.possessedId=null;this._input=defaultInput();this._fireTap=this._skillTap=false; return true;}
+    const u=this._byId.get(id); if(this.phase!=='battle'||!u?.alive)return false;
+    this.possessedId=id;this._input={...defaultInput(),yaw:u.yaw}; this._fireTap=this._skillTap=false; return true;
+  }
+  setInput(input={}) {
+    const old=this._input;
+    let attack=Boolean(input.attack),ability=Boolean(input.ability);
+    if(attack&&!old.attack)this._fireTap=true;
+    if(ability&&!old.ability)this._skillTap=true;
+    this._input={forward:clamp(finite(input.forward),-1,1),strafe:clamp(finite(input.strafe),-1,1),yaw:finite(input.yaw,old.yaw),attack,ability};
+  }
+  setOrder(team,x,z) {
+    if(this.phase!=='battle'||!validTeam(team)||!Number.isFinite(x)||!Number.isFinite(z))return false;
+    this._orders[team]={x:clamp(x,-44,44),z:clamp(z,-44,44),time:this.elapsed+5.5};
+    this._effect('order',null,null,team,this._orders[team].x,this._orders[team].z);
+    return true;
+  }
+  getSummary() {return {alive:[...this._life],cost:[...this._cost],modern:[...this._tech],winner:this.winner,elapsed:this.elapsed};}
+  step(dt) {
+    if(this.phase!=='battle'||!Number.isFinite(dt)||dt<=0)return;
+    this._acc+=Math.min(dt,.5);
+    while(this._acc>=DT-1e-10&&this.phase==='battle') {this._acc=Math.max(0,this._acc-DT);this._tick();}
+  }
+  _index(){
+    for(const b of this._grid)b.length=0;
+    this._sides[0].length=this._sides[1].length=0;
+    for(const u of this.units) if(u.alive){u._sx=u.x;u._sz=u.z;this._grid[key(u.x,u.z)].push(u);this._sides[u.team].push(u);}
+  }
+  _nearest(u,list) {
+    let best=null,bestD=Infinity;
+    for(const e of list)if(e.alive){const d=(u.x-e._sx)**2+(u.z-e._sz)**2;if(d<bestD){best=e;bestD=d;}}return best;
+  }
+  _near(x,z,r,team,fn) {
+    const r2=r*r, xmin=cell(x-r),xmax=cell(x+r),zmin=cell(z-r),zmax=cell(z+r);
+    for(let iz=zmin;iz<=zmax;iz++)for(let ix=xmin;ix<=xmax;ix++){
+      for(const e of this._grid[ix+iz*GRID])if(e.alive&&(team===-1||e.team===team)){
+        const dx=e._sx-x,dz=e._sz-z,d=dx*dx+dz*dz;if(d<=r2)fn(e,d,dx,dz);
+      }
+    }
+  }
+  _effect(kind,u,target,team=u?.team,x=target?.x??u?.x,z=target?.z??u?.z) {
+    this.events.push({id:++this._event,time:this.elapsed,kind,sourceId:u?.id??null,targetId:target?.id??null,team,
+      ax:u?.x??x,az:u?.z??z,x,z});
+  }
+  _damage(u,t,n) {
+    if(!t?.alive||t.team===u.team)return;
+    const shield=t.ward>0?.65:1, curse=t.curse>0?1.12:1;
+    const defense=u.damageType==='magic'?t.magicResist:t.armor; n*=1-defense;
+    this._hurt.set(t,(this._hurt.get(t)||0)+Math.max(0,n)*shield*curse);
+    u._damage+=n*shield*curse;
+  }
+  _restore(u,t,n) { if(t?.alive&&t.team===u.team){this._heal.set(t,(this._heal.get(t)||0)+n);u._healing+=Math.min(t.maxHp-t.hp,n); } }
+  _reach(u,e) {return u._type.range+e._type.radius*.7;}
+  _aim(u) {
+    const sy=Math.sin(u.yaw),cy=Math.cos(u.yaw);let pick=null,lowest=Infinity;
+    this._near(u.x,u.z,u._type.range+1.7,1-u.team,(e,d,dx,dz)=>{
+      if(d>this._reach(u,e)**2||!this._boardReach(u,e))return;
+      const l=Math.sqrt(d)||1, front=(sy*dx+cy*dz)/l;
+      if(l>1.25&&front<(u._type.kind==='melee'?.05:.58))return;
+      const rank=l+(1-front)*7;
+      if(rank<lowest){lowest=rank;pick=e;}
+    });
+    return pick;
+  }
+  _attack(u,t,manual) {
+    const a=u._type;
+    if(u._cd>0||!u.alive)return false;
+    if(!t) {if(manual){u.attackPulse=1;u.lastAction='挥空';u._cd=Math.min(.35,a.cooldown);this._effect('swing',u);}return false;}
+    if(dist2(u,t)>this._reach(u,t)**2||!this._boardReach(u,t))return false;
+    u._cd=a.cooldown; u.attackPulse=1;u.attackTargetId=t.id;u.lastAction=a.kind==='melee'?'碰撞':'符印'; 
+    if(u._type.archetype==='oracle'){
+      let p=null,m=5;this._near(u.x,u.z,7.5,u.team,e=>{let missing=e.maxHp-e.hp;if(missing>m){m=missing;p=e;}});
+      if(p){this._restore(u,p,14);this._effect('mend',u,p);}
+    }
+    let damage=a.damage;
+    if(u._type.archetype==='hex')damage+=Math.min(25,t.maxHp*.05);
+    if(u._charge>0){damage*=1.55;u._charge=0;}
+    this._damage(u,t,damage);
+    if(u._type.archetype==='frost')t.slow=Math.max(t.slow,2.2);
+    if(u._type.archetype==='spark'||u._type.archetype==='giant'||u._type.archetype==='mammoth'){
+      let count=0;this._near(t.x,t.z,u._type.archetype==='giant'?3.5:2.4,t.team,e=>{if(e.id!==t.id&&count<4){this._damage(u,e,damage*.36);count++;}});
+    }
+    this._effect(a.kind==='melee'?'clash':(u._type.archetype==='spark'?'bloom':u._type.archetype==='frost'?'frost':u._type.archetype==='hex'?'hex':'arc'),u,t);return true;
+  }
+  _ability(u, target, manual){
+    if(u._skill>0)return false;
+    const a=u._type, ally=u.team, enemy=1-ally;
+    if(manual&&target&&dist2(u,target)>(a.range+2)**2)target=null;
+    const defensive=u._type.archetype==='guard'||u._type.archetype==='bell'||u._type.archetype==='prism'||u._type.archetype==='oracle'||u._type.archetype==='blade';
+    if(!defensive&&!target)return false;
+    let used=false;
+    switch(u._type.archetype) {
+      case 'guard':u.ward=Math.max(3.8,u.ward);used=true;break;
+      case 'blade':u.haste=Math.max(2.8,u.haste);u._charge=2.8;used=true;break;
+      case 'bell':case 'prism':
+        this._near(u.x,u.z,u._type.archetype==='prism'?6.4:5.5,ally,e=>{e.ward=Math.max(e.ward,u._type.archetype==='prism'?4:2.6); used=true;});break;
+      case 'oracle':
+        this._near(u.x,u.z,6.2,ally,e=>{if(e.hp<e.maxHp-1){this._restore(u,e,27);used=true;}});break;
+      case 'hex':target.curse=Math.max(target.curse,4.5);this._damage(u,target,9+.035*target.maxHp);used=true;break;
+      case 'frost':case 'mammoth':case 'giant':case 'spark': {
+        const nearSelf=u._type.archetype==='mammoth'||u._type.archetype==='giant',x=nearSelf?u.x:target.x,z=nearSelf?u.z:target.z;
+        let count=0;this._near(x,z,u._type.archetype==='giant'?5.2:4.5,enemy,e=>{if(count++>=9)return;
+          if(u._type.archetype==='frost'||u._type.archetype==='mammoth')e.slow=Math.max(e.slow,3.2);
+          this._damage(u,e,a.damage*.89);used=true;}); break;
+      }
+      default: {this._damage(u,target,a.damage*.92);let count=0;
+        this._near(target.x,target.z,4.8,enemy,e=>{if(e!==target&&count<2){this._damage(u,e,a.damage*.65);this._effect('arc',target,e,u.team);count++;}});
+        used=true;
+      }
+    }
+    if(!used)return false;
+    switch(a.rider) {
+      case 'mend':this._restore(u,u,Math.max(8,a.maxHp*.065));break;
+      case 'veil':u.ward=Math.max(1.8,u.ward);break;
+      case 'haste':u.haste=Math.max(1.9,u.haste);break;
+      case 'slow':if(target)target.slow=Math.max(2.15,target.slow);break;
+      case 'mark':if(target)target.curse=Math.max(2.85,target.curse);break;
+    }
+    u._skill=a.abilityCooldown;u.skillPulse=1;u.lastAction=a.abilityName;u.attackPulse=Math.max(.6,u.attackPulse);this._effect('skill',u,target||u);return true;
+  }
+  _tick(){
+    this.elapsed=++this._time*DT;
+    this._hurt.clear();this._heal.clear();this._index();
+    for(const u of this.units) {
+      if(!u.alive) continue;
+      u.attackPulse=Math.max(0,u.attackPulse-DT*2.8);u.hitPulse=Math.max(0,u.hitPulse-DT*4);u.skillPulse=Math.max(0,u.skillPulse-DT*1.7);
+      const tempo=this.fieldAt?clamp(finite(this.fieldAt(u.x,u.z),1),.55,1.5):1;
+      u._cd=Math.max(0,u._cd-DT*tempo);u._skill=Math.max(0,u._skill-DT*tempo);u._charge=Math.max(0,u._charge-DT);
+      u.ward=Math.max(0,u.ward-DT);u.slow=Math.max(0,u.slow-DT);u.curse=Math.max(0,u.curse-DT);u.haste=Math.max(0,u.haste-DT);
+      u._retarget-=DT;
+      if(!u._target?.alive||u._retarget<=0){
+        u._target=this._nearest(u,this._sides[1-u.team]);u._retarget=.26+.19*u._salt;
+      }
+      const p=u.id===this.possessedId, t=u._target;
+      let dx=0,dz=0,walk=0,pace=u._type.speed*(u.slow>0?.6:1)*(u.haste>0?1.5:1), heading=u.yaw;
+      if(p){
+        const inp=this._input;heading=inp.yaw;u.yaw=heading;
+        const sy=Math.sin(heading),cy=Math.cos(heading);dx=sy*inp.forward-cy*inp.strafe;dz=cy*inp.forward+sy*inp.strafe;walk=Math.min(1,Math.hypot(dx,dz));
+        if(inp.attack||inp.ability||this._fireTap||this._skillTap) {
+          const aim=this._aim(u);
+          if(inp.ability||this._skillTap)this._ability(u,aim,true);
+          if(inp.attack||this._fireTap)this._attack(u,aim,true);
+        }
+      }else if(t){
+        let tx=t._sx,tz=t._sz;
+        const ord=this._orders[u.team],d=dist2(u,t),inReach=d<=this._reach(u,t)**2&&this._boardReach(u,t);
+        if(inReach){
+          // Abilities and normal actions share a visual beat but not a global timer.
+          if(!u._skill&&u._cd<=.04)this._ability(u,t,false);
+          this._attack(u,t,false);
+        }
+        if(ord&&this.elapsed<ord.time&&((ord.x-u.x)**2+(ord.z-u.z)**2)>5){
+          tx=ord.x;tz=ord.z;walk=1;
+        }else if(!inReach)walk=1;
+        if(walk&&this._hasBlocks){const dest=this._nudgePath(u,tx,tz);if(dest){tx=dest.x;tz=dest.z;}}
+        dx=tx-u.x;dz=tz-u.z;
+        if(dx*dx+dz*dz>.001)heading=Math.atan2(dx,dz);
+        const dA=deltaAngle(u.yaw,heading);u.yaw+=clamp(dA,-DT*7.5,DT*7.5);
+      }
+      let len=Math.hypot(dx,dz);if(len>.0001){dx=dx/len*walk;dz=dz/len*walk;}
+      else {dx=0;dz=0;}
+      const mv=this.terrainModifier?clamp(finite(this.terrainModifier(u.x,u.z,u),1),.35,1.6):1;
+      let slope=1;
+      if(this._hasHills&&walk){const tileH=this._terrain[this._tile(u.x+dx*2,u.z+dz*2)],current=this._terrain[this._tile(u.x,u.z)];slope=1/(1+Math.max(0,tileH-current)*.38);}
+      dx*=pace*mv*slope;dz*=pace*mv*slope;
+      let px=0,pz=0;const rad=u._type.radius;
+      // Soft spacing avoids overlapping figures. Opposite seats in exact overlap move in paired directions.
+      this._near(u._sx,u._sz,rad+1.16,-1,(e,d,gx,gz)=>{
+        if(e===u)return;const target=(rad+e._type.radius)*.86;
+        if(d>=target*target)return;
+        if(d<1e-8){const side=u.id<e.id?1:-1;const k=(Math.min(u.id,e.id)*.733+Math.max(u.id,e.id)*2.66)%TAU;px+=Math.cos(k)*side*target;pz+=Math.sin(k)*side*target;}
+        else {const l=Math.sqrt(d),bias=(target-l)/l;px-=gx*bias;pz-=gz*bias;}
+      });
+      let mag=Math.hypot(px,pz);
+      if(mag>.9){px*=.9/mag;pz*=.9/mag;}
+      u._dx=dx+px*4;u._dz=dz+pz*4;
+      u.moveSpeed=Math.hypot(dx,dz);u.skillReadyIn=u._skill;u.abilityReady=u._skill<.001;
+    }
+    this._fireTap=this._skillTap=false;
+    for(const u of this.units){
+      if(!u.alive)continue;
+      const nx=clamp(u.x+u._dx*DT,-LIMIT+u._type.radius,LIMIT-u._type.radius),nz=clamp(u.z+u._dz*DT,-LIMIT+u._type.radius,LIMIT-u._type.radius);
+      if(!this._hasBlocks||!this.isObstacle(nx,nz)){u.x=nx;u.z=nz;}
+      else if(!this.isObstacle(nx,u.z))u.x=nx;
+      else if(!this.isObstacle(u.x,nz))u.z=nz;
+      u.y=finite(this.terrainHeight(u.x,u.z));
+      if(this._hurt.has(u))u.hitPulse=1;
+      u.hp=clamp(u.hp+(this._heal.get(u)||0)-(this._hurt.get(u)||0),0,u.maxHp);
+      if(u.hp<=0){u.alive=false;u.moveSpeed=0;u.attackPulse=0;this._life[u.team]--;this._effect('out',u);if(this.possessedId===u.id)this.setPossessed(null);}
+    }
+    if(this.events.length>300)this.events.splice(0,this.events.length-200);
+    if(!this._life[0]||!this._life[1]||this.elapsed>=240){
+      this.phase='over';
+      if(!this._life[0]&&!this._life[1])this.winner='draw';
+      else if(!this._life[0])this.winner=1;else if(!this._life[1])this.winner=0;
+      else this.winner='draw';
+      this.setPossessed(null);
+    }
+  }
+}
