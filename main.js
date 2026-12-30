@@ -10,6 +10,7 @@ import {createChallengeField} from './fields.js';
 import {createCombatEffects} from './effects.js';
 import {createArcadeAudio} from './audio-fx.js';
 import {createCombatHUD} from './combat-hud.js';
+import {createRangeRings} from './range-rings.js';
 
 const canvas=document.getElementById('battlefield'), boot=document.getElementById('boot');
 try { initialize(); } catch(e){ console.error(e);boot.querySelector('span').textContent='无法启动这片战场：'+e.message+'。请尝试重新加载或确认设备支持 WebGL 2。'; }
@@ -30,6 +31,7 @@ function initialize(){
   const effects=createCombatEffects(scene);
   const audio=createArcadeAudio();
   const combatHUD=createCombatHUD(document.getElementById('game'),camera);
+  const rangeRings=createRangeRings(scene,document.getElementById('game'));
   document.addEventListener('pointerdown',()=>audio.unlock(),{passive:true});
   figures.setViewCamera?.(camera);
   const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
@@ -77,7 +79,7 @@ function initialize(){
   function exitPossess(){sim.setPossessed(null);controls?.setMode('observe');updateUI();}
   function loadMode(next=mode,index=levelIndex,fromDefault=true){
     exitPossess();mode=next==='campaign'||next==='challenge'?'campaign':'sandbox';levelIndex=Math.max(0,Math.min(LEVELS.length-1,Number(index)||0));
-    sim.reset();effects.reset();audio.reset();combatHUD.reset();paused=false;speed=1;selectedId=null;team=0;orderMode=false;setupSnapshot=[];lastPhase='setup'; controls?.setPaused?.(false);
+    sim.reset();effects.reset();audio.reset();combatHUD.reset();rangeRings.reset();paused=false;speed=1;selectedId=null;team=0;orderMode=false;setupSnapshot=[];lastPhase='setup'; controls?.setPaused?.(false);
     changeWorld(activeLevel()?.map|| (next==='sandbox'?mapId:'plain'));
     field?.setLevel(activeLevel());
     if(mode==='campaign'){for(const v of activeLevel().enemy)placePreset(v.type,1,v.x,v.z)}
@@ -87,7 +89,7 @@ function initialize(){
   function snapshotSetup(){setupSnapshot=sim.units.filter(u=>u.alive).map(({type,team,x,z})=>({type,team,x,z}))}
   function replay(){
     if(sim.phase==='setup'){loadMode(mode,levelIndex);return}
-    exitPossess();sim.reset();effects.reset();audio.reset();combatHUD.reset();for(const u of setupSnapshot)placePreset(u.type,u.team,u.x,u.z);selectedId=null;paused=false;orderMode=false;controls?.setPaused?.(false);lastPhase='setup';updateUI();
+    exitPossess();sim.reset();effects.reset();audio.reset();combatHUD.reset();rangeRings.reset();for(const u of setupSnapshot)placePreset(u.type,u.team,u.x,u.z);selectedId=null;paused=false;orderMode=false;controls?.setPaused?.(false);lastPhase='setup';updateUI();
   }
   function selected(){return sim.units.find(u=>u.id===selectedId&&u.alive)||null}
   function possessed(){return sim.units.find(u=>u.id===sim.possessedId&&u.alive)||null}
@@ -104,7 +106,7 @@ function initialize(){
     orderMode=false;controls.setMode('possess');updateUI();
   }
   function clear(){if(sim.phase!=='setup'){replay();return}for(const u of [...sim.units])if(u.team===team&&(mode==='sandbox'||u.team===0))sim.removeUnit(u.id);selectedId=null;updateUI()}
-  function map(v){if(mode!=='sandbox'||sim.phase!=='setup')return;const saved=sim.units.filter(u=>u.alive).map(({type,team,x,z})=>({type,team,x,z}));sim.reset();effects.reset();audio.reset();combatHUD.reset();selectedId=null;changeWorld(v);for(const u of saved)placePreset(u.type,u.team,u.x,u.z);controls.reset();updateUI()}
+  function map(v){if(mode!=='sandbox'||sim.phase!=='setup')return;const saved=sim.units.filter(u=>u.alive).map(({type,team,x,z})=>({type,team,x,z}));sim.reset();effects.reset();audio.reset();combatHUD.reset();rangeRings.reset();selectedId=null;changeWorld(v);for(const u of saved)placePreset(u.type,u.team,u.x,u.z);controls.reset();updateUI()}
   const handlers={
     mode(v){loadMode(v,0);},level(i){loadMode('campaign',i);},unit(v){if(UNIT_BY_ID[v])selectedType=v;updateUI();},team(v){team=mode==='campaign'?0:(Number(v)===1?1:0);updateUI();},
     map,start,pause(){if(sim.phase==='battle'){paused=!paused;if(paused)sim.clearInput?.();controls?.setPaused?.(paused);updateUI();}},reset:replay,speed(v){speed=[.5,1,2,3].includes(Number(v))?Number(v):1;updateUI();},
@@ -144,12 +146,13 @@ function initialize(){
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;notify('图形连接中断，请重新载入游戏。')});
   loadMode('sandbox',0,true);
   boot.hidden=true;
-  window.__WAR_V1__={sim,handlers,get state(){return {mode,mapId,levelIndex,paused,speed,team,selectedId,touchScheme:controls.getTouchScheme?.(),sandboxHealthBars,...sim.getSummary()}},renderer,camera,scene,combatHUD,version:'0.3.1'};
+  window.__WAR_V1__={sim,handlers,get state(){return {mode,mapId,levelIndex,paused,speed,team,selectedId,touchScheme:controls.getTouchScheme?.(),sandboxHealthBars,...sim.getSummary()}},renderer,camera,scene,combatHUD,rangeRings,version:'0.3.2'};
   function loop(now){
     requestAnimationFrame(loop);const dt=Math.min(.1,Math.max(0,(now-lastTime)/1000));lastTime=now;sceneTime+=dt;
     const prior=possessed();controls.update(dt,prior,heightAt);
     if(sim.phase==='battle'&&!paused){sim.setInput(controls.getInput());sim.step(dt*speed);}
     const u=possessed();if(prior&&!u){controls.setMode('observe');notify('角色已离开本局，返回观战。');}
+    rangeRings.update(u,heightAt);
     const visualId=typeof controls.getViewPossessedId==='function'?controls.getViewPossessedId():(u?.id??null);
     figures.setHidden?.(visualId);figures.sync(sim.units,dt,heightAt,visualId);
     effects.update(sim.events,sim.units,paused?0:dt,heightAt,visualId);audio.update(sim.events,u?.id??null);

@@ -2,9 +2,9 @@
   "type": "module",
   "private": true,
   "name": "war-simulator",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "scripts": {
     "serve": "python3 -m http.server 8080",
-    "test": "node tests/sim.mjs && node tests/levels.mjs && node tests/world.mjs && node tests/effects.mjs && node tests/combat-hud.mjs"
+    "test": "node tests/sim.mjs && node tests/levels.mjs && node tests/world.mjs && node tests/effects.mjs && node tests/combat-hud.mjs && node tests/range-rings.mjs"
   }
 }
