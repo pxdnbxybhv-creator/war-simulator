@@ -276,3 +276,5 @@
 @media(max-width:740px){.w-legend{gap:3px;margin-top:9px;font-size:8px}.w-legend i{width:8px;height:8px}.w-legend-divider{margin-inline:1px}.w-legend-era{width:6px!important;height:6px!important;margin-left:1px}}
 
 .w-legend{display:flex;flex-direction:column;align-items:stretch;gap:7px}.w-legend>div{display:flex;align-items:center;gap:4px}.w-legend>div:first-child>span{margin-right:4px}.w-legend>div:nth-child(2)>.w-legend-era:not(:first-child){margin-left:7px}@media(max-width:740px){.w-legend{gap:4px}.w-legend>div{gap:3px}.w-legend>div:nth-child(2)>.w-legend-era:not(:first-child){margin-left:1px}}
+/* On narrow portrait screens, expanded details clear both deploy actions. */
+@media(max-width:740px) and (orientation:portrait){.w-ui[data-phase="setup"] .w-inspector{bottom:calc(var(--w-bot) + 211px)}}

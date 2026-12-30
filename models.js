@@ -503,21 +503,21 @@ void viewPose(out vec3 r,out vec3 d){
    if(s<0.0){d+=vec3(.04*h+.12*sh,.05*h+.18*sh,-.04*h-.065*sh);r+=vec3(.16*sh,.18*sh,-.38*sh);}
    else {d+=vec3(.08*w-.28*h-.15*f,.06*w+.13*h-.11*f,.10*w-.17*h-.05*f);r+=vec3(-.38*w-.40*h+.36*f,-.48*w+.54*h,.66*w+.98*h+.61*f);}
   }else if(sty==1.0){
-   d+=vec3(s*(.07*w-.23*h-.12*f+.09*sw-.27*sh),(.075*w+.10*h-.055*f)*lead+.17*sw+.05*sh,.09*w-.10*h-.17*sh);r+=vec3(-.24*w-.44*h+.28*f+.34*sw,-s*.42*w+s*.53*h,s*(-.39*w+.84*h+.53*f+.67*sh-.35*sf));
+   d+=vec3(s*(.04*w-.21*h-.12*f+.045*sw-.21*sh),(.16*w+.10*h-.055*f)*lead+.17*sw+.08*sh,.015*w-.10*h-.19*sh);r+=vec3(-.24*w-.44*h+.28*f+.34*sw,-s*.42*w+s*.53*h,s*(-.25*w+.69*h+.45*f+.60*sh-.35*sf));
   }else if(sty==2.0){
    if(s<0.0){d+=vec3(.09*w+.13*h+.06*f+.15*sw+.13*sh,.06*w+.13*h+.09*sw+.13*sh,-.07*w-.14*h-.09*sw-.16*sh);r+=vec3(.18*w,.15*h,-.41*w-.22*h-.40*sw);}
    else{d+=vec3(-.12*w-.14*h-.17*sw-.10*sh,.14*w+.055*h+.15*sw+.07*sh,.16*w-.08*h+.13*sw-.11*sh);r+=vec3(.14*w-.45*h,-.44*w+.17*h,.34*w-.22*h);}
   }else if(sty==3.0){
-   d+=vec3(-s*.052*w-s*.08*sw,smoothstep(0.0,.4,fpAction.y)*w*.27+h*.10+sw*.31-sh*.055,-.065*w-.28*h-.11*sw-.19*sh);r+=vec3(.45*w-.70*h+.27*f+.52*sw-1.05*sh,0.0,-s*.23*w+s*.21*h);
+   d+=vec3(-s*.052*w-s*.08*sw,smoothstep(0.0,.4,fpAction.y)*w*.27+h*.10+sw*.27+sh*.075,-.065*w-.28*h-.11*sw-.19*sh);r+=vec3(.45*w-.70*h+.27*f+.52*sw-.60*sh,0.0,-s*.23*w+s*.21*h);
   }else if(sty==4.0){d+=vec3(-s*.05*(w+sw),.035*w-.04*h+.08*sw-.045*sh,.09*w-.06*h+.12*sw-.12*sh);r.x+=.20*(w+sw)-.30*(h+sh);}
-  else if(sty==5.0){d+=vec3(-s*.12*w+s*.17*h-s*.17*sw+s*.21*sh,.10*w+.17*h+.13*sw+.18*sh,-.02*w-.13*h-.20*sh);r+=vec3(.27*w-.28*h,.46*s*w-.34*s*h,s*(-.32*w-.53*h-.68*sh));}
-  else if(sty==6.0){d+=vec3(-s*.04*w-s*.08*h+s*.04*sf,lead*(.20*w-.035*h+.03*f)+.27*sw-.055*sh,-.03*w-.15*h-.20*sh);r+=vec3(.65*w-.72*h+.72*sw-.86*sh,0.0,-s*.22*(w+sw));}
+  else if(sty==5.0){d+=vec3(-s*.13*w+s*.045*h-s*.15*sw+s*.07*sh,.10*w+.16*h+.13*sw+.17*sh,-.02*w-.15*h-.22*sh);r+=vec3(.27*w-.28*h,.46*s*w-.34*s*h,s*(-.28*w-.25*h-.37*sh));}
+  else if(sty==6.0){d+=vec3(-s*.04*w-s*.08*h+s*.04*sf,lead*(.20*w+.035*h+.03*f)+.27*sw+.06*sh,-.03*w-.15*h-.20*sh);r+=vec3(.65*w-.52*h+.72*sw-.57*sh,0.0,-s*.22*(w+sw));}
   else if(sty==7.0){d+=vec3(s*(-.08*w+.01*h-.09*sw+.10*sh),.14*w+.11*h+.23*sw+.18*sh,-.07*w-.18*h-.16*sh);r+=vec3(.28*w-.30*h,.44*s*w-.32*s*h,-s*.33*w+s*.32*h+s*.51*sh);}
   else if(sty==8.0){d+=vec3(-s*.12*w-s*.02*h-s*.16*sw+s*.10*sh,.16*w+.075*h+.22*sw+.15*sh,.055*w-.18*h-.20*sh);r+=vec3(.44*w-.25*h,.21*s*w+.68*s*h,s*(.67*w-.80*h+.72*sw-.88*sh));}
   else if(sty==9.0){d+=vec3(s*.04*h-s*.035*sw,.17*w+.21*h+.20*sw+.29*sh,-.045*w-.13*h-.12*sh);r+=vec3(.21*w+.17*sh,0.0,s*(-.19*w-.58*sh));}
   else if(sty==10.0){d+=vec3(-s*.09*w-s*.10*h-s*.18*sw+s*.06*sh,lead*(.12*w+.15*h)+.11*sw+.17*sh,.055*w-.20*h-.24*sh);r+=vec3(.17*w-.36*h, s*(.65*w-.25*h),s*(-.31*w+.45*h+.68*sh));}
   else if(sty==11.0){d+=vec3(-s*.09*w-s*.13*h-s*.11*sw,.14*w+.14*h+.18*sw+.17*sh,.05*w-.18*h-.15*sh);r+=vec3(.28*w-.17*h,s*.52*sh,s*(.20*w-.62*sh));}
- }else if(k==5.0){d=vec3(0.0,.11*w-.045*h+.18*sw-.06*sh,.05*(w+sw)-.12*(h+sh));r=vec3(.33*w-.23*h+.46*sw-.30*sh,0.0,0.0);}
+ }else if(k==5.0){d=vec3(0.0,.17*w-.035*h+.24*sw-.055*sh,.05*(w+sw)-.12*(h+sh));r=vec3(.33*w-.23*h+.46*sw-.30*sh,0.0,0.0);}
 }
 `;
 const sat=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -583,7 +583,7 @@ export function createUnitRenderer(scene){
    .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=rotateJoint(transformed-jointData.xyz,gesture)+jointData.xyz+shift;runeLight=paintMask.y*(1.0+curveHit(fpAction.y)*.8+curveHit(fpAction.z)*1.6);');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float runeLight;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*runeLight*.8;');
  };
- viewMaterial.customProgramCacheKey=()=> 'war-firstperson-5';
+ viewMaterial.customProgramCacheKey=()=> 'war-firstperson-6';
  const contact=effectsPool(scene,groundGeometry(),new T.MeshBasicMaterial({color:0x352c2c,transparent:true,opacity:.20,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MAX);
  const teamFloor=effectsPool(scene,groundGeometry(true),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.68,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MAX);
  const runes=effectsPool(scene,groundGeometry(true),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.95,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),2);
