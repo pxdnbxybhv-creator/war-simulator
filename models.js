@@ -417,7 +417,7 @@ class HitProxy extends T.Object3D{
    results.push({distance:nearDist,point:raycaster.ray.at(nearDist,new T.Vector3()),object:this});
  }
 }
-function groundGeometry(ring=false){const g=ring?new T.RingGeometry(.80,1,28):new T.CircleGeometry(1,20);g.rotateX(-Math.PI/2);return g;}
+function groundGeometry(ring=false,inner=.80){const g=ring?new T.RingGeometry(inner,1,28):new T.CircleGeometry(1,20);g.rotateX(-Math.PI/2);return g;}
 function effectsPool(scene,g,mat,max){const mesh=new T.InstancedMesh(g,mat,max);mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.name='军势 · 光印';scene.add(mesh);return mesh;}
 // View-space model: hands, heraldry and luminous invented stage props.
 // The two wrists are rigged separately; the camera itself is never animated.
@@ -585,10 +585,10 @@ export function createUnitRenderer(scene){
  };
  viewMaterial.customProgramCacheKey=()=> 'war-firstperson-6';
  const contact=effectsPool(scene,groundGeometry(),new T.MeshBasicMaterial({color:0x352c2c,transparent:true,opacity:.20,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MAX);
- const teamFloor=effectsPool(scene,groundGeometry(true),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.68,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MAX);
+ const teamFloor=effectsPool(scene,groundGeometry(true,.94),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.61,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MAX);
  const runes=effectsPool(scene,groundGeometry(true),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.95,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),2);
  const badge=effectsPool(scene,new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xffffff,toneMapped:false,transparent:true,opacity:.87,depthWrite:false}),MAX);
- contact.renderOrder=1;teamFloor.renderOrder=2;runes.renderOrder=3;badge.renderOrder=4;
+ contact.name='静态接地阴影';teamFloor.name='静态阵营细圈';runes.name='单个已选标记';badge.name='派别徽记';contact.renderOrder=1;teamFloor.renderOrder=2;runes.renderOrder=3;badge.renderOrder=4;
  const typeById=new Map(UNIT_TYPES.map(t=>[t.id,t])),schoolColor=new Map(Object.entries(eraColors).map(([k,v])=>[k,new T.Color(v)]));
  const selColor=new T.Color('#ffe2a0'), flags=[new T.Color('#53b9fa'),new T.Color('#fc7657')];
  function batch(id){
@@ -632,7 +632,7 @@ export function createUnitRenderer(scene){
       const fc=palette[team];rec.faction.setXYZ(i,fc.r,fc.g,fc.b);
     }
     if(shadows<MAX){contact.setMatrixAt(shadows++,matrix(u.x,y+.031,u.z,u.yaw||0,d.radius*1.13,1,d.radius*(style===4?1.67:1.05)));}
-    if(u.id!==hidden&&floors<MAX){placeEffect(teamFloor,floors++,u.x,y+.069,u.z,d.radius*1.19,flags[team],1);}
+    if(u.id!==hidden&&floors<MAX){placeEffect(teamFloor,floors++,u.x,y+.069,u.z,d.radius*1.08,flags[team],1);}
     if(u.id!==hidden&&badges<MAX){const g=.091+d.radius*.064;placeEffect(badge,badges++,u.x,y+d.height*1.09+.16,u.z,g,schoolColor.get(d.era)||schoolColor.get('classic'),g*(d.era==='magic'?1.72:1.32));}
     if(u.id===selected&&rings<2){placeEffect(runes,rings++,u.x,y+.077,u.z,d.radius*1.52,selColor,1);}
     // Attack, skill and impact particles are emitted by the event renderer.

@@ -9,6 +9,8 @@ const finite = (v,f=0) => Number.isFinite(v) ? v : f;
 const TAU=Math.PI*2;
 const wrap = x => ((x+Math.PI)%TAU+TAU)%TAU-Math.PI;
 const relax = (n,dt) => 1-Math.exp(-n*dt);
+const smoothStep=t=>t*t*(3-2*t);
+const COVER_TIME=.1, REVEAL_TIME=.16;
 const ORBIT_RADIUS=Math.hypot(45,58), ORBIT_ANGLE=Math.atan2(45,58);
 const SENS_KEY='zhanju.camera.input.v1';
 const LOOK_ONE='single-look', MOVE_ONE='single-move';
@@ -36,6 +38,8 @@ export function stickAxes(dx,dy,radius=43) {
 
 export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
   const host=canvas.parentElement || document.body;
+  const fade=create('div','zc-view-fade',{'aria-hidden':'true'});fade.hidden=true;
+  host.append(fade);
   const overlay=create('div','zc-control-layer',{'aria-label':'战局操作'});
   const stick=create('div','zc-stick',{'aria-hidden':'true'});
   stick.innerHTML='<i class="zc-stick-rose"></i><i class="zc-stick-thumb"></i><span class="zc-move-tag">移动</span>';
@@ -43,9 +47,9 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
   const bank=create('div','zc-action-bank');
   const attackBtn=create('button','zc-emblem zc-main-action',{type:'button','aria-label':'行动，按住可重复'});
   const powerBtn=create('button','zc-emblem zc-power',{type:'button','aria-label':'发动兵种特技'});
-  attackBtn.innerHTML='<i aria-hidden="true">✦</i><b>普攻</b>';
+  attackBtn.innerHTML='<i aria-hidden="true">✦</i><b>普攻</b><span class="zc-action-ripple" aria-hidden="true"></span>';
   attackBtn.setAttribute('aria-label','普通行动，按住可重复');
-  powerBtn.innerHTML='<i aria-hidden="true">◇</i><b>特技</b>';
+  powerBtn.innerHTML='<i aria-hidden="true">◇</i><b>特技</b><span class="zc-action-ripple" aria-hidden="true"></span>';
   bank.append(powerBtn,attackBtn);
   const foot=create('div','zc-foot');
   const help=create('span','zc-desktop-legend');help.textContent='WASD 移动　右拖环视　左键行动　E 特技';
@@ -65,7 +69,10 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
   const oldTouch=canvas.style.touchAction;canvas.style.touchAction='none';
   const focused=()=>!document.hidden && !canType(document.activeElement);
   const down=new Set(), pointers=new Map(), buttonPtrs=new Map();
-  let mode='observe',paused=false,destroyed=false,panelOpen=false;
+  let mode='observe',viewMode='observe',paused=false,destroyed=false,panelOpen=false;
+  let transition=null,fadeAlpha=0;
+  const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
+  const canAct=()=>!paused&&!panelOpen&&!transition&&!destroyed;
   let stickId=null,joyX=0,joyY=0,joyStrafe=0,joyForward=0,bare=null;
   let heldKeyAttack=false,heldKeyPower=false;
   // Latches survive fast pointer taps between slow render frames, until delivered to sim.
@@ -104,6 +111,8 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
     heldKeyAttack=heldKeyPower=false;pendingAttack=pendingPower=false;
     stopStick();
     attackBtn.classList.remove('zc-engaged');powerBtn.classList.remove('zc-engaged');
+    // Do not carry pre-pause momentum or a queued look target across resume.
+    aimGoal=aim;tiltGoal=tilt;orbGoal=orb;elevGoal=elev;radGoal=rad;targetX=focusX;targetZ=focusZ;
   }
   function setTouchScheme(v){const next=saneScheme(v);if(scheme!==next){clearGesture();scheme=next;reflectPrefs();save();}return scheme;}
   for(const b of ui.schemeBtns)listen(b,'click',()=>setTouchScheme(b.dataset.scheme));
@@ -116,18 +125,72 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
     focusX=targetX=0;focusZ=targetZ=0;firstOrbit=true;
   }
   const unlock=()=>{if(document.pointerLockElement===canvas)document.exitPointerLock?.();};
-  function setMode(next) {
+  function setFade(alpha){
+    const v=limit(alpha,0,1);if(v!==fadeAlpha){fadeAlpha=v;fade.style.opacity=String(v);}
+    fade.hidden=v===0&&!transition;
+  }
+  function endTransition(){transition=null;setFade(0);overlay.classList.remove('zc-changing');}
+  function startTransition(target){
+    // A reversal while already looking through the desired camera simply reveals it;
+    // a second cut is unnecessary and disorienting.
+    if(target===viewMode&&fadeAlpha===0){endTransition();return;}
+    const stage=target===viewMode?'reveal':'cover';
+    transition={target,stage,from:fadeAlpha,start:performance.now(),elapsed:0};
+    overlay.classList.add('zc-changing');
+  }
+  function applyView(next){
+    const was=viewMode;viewMode=next;
+    if(next==='observe'){
+      // Looking down from behind the previous view direction keeps the local scene
+      // familiar, rather than yanking the player back to the old opposite viewpoint.
+      if(was==='possess'&&lastUnitId!==null){
+        targetX=focusX=limit(scratchX+Math.sin(aim)*4,-42,42);
+        targetZ=focusZ=limit(scratchZ+Math.cos(aim)*4,-42,42);
+        orb=orbGoal=wrap(aim+Math.PI);elev=elevGoal=limit(elevGoal,.64,.97);
+        rad=radGoal=limit(radGoal,38,68);
+      }
+      lastUnitId=null;firstOrbit=true;
+    }else{firstPose=true;lastUnitId=null;}
+    if(camera.isPerspectiveCamera){camera.fov=next==='possess'?POSSESS_FOV:baseFov;camera.updateProjectionMatrix();}
+  }
+  function setMode(next,{immediate=false}={}) {
     next=next==='possess'?'possess':'observe';
-    if(mode===next)return;
+    if(mode===next&&!immediate)return;
     clearGesture();setPanel(false);mode=next;
     overlay.hidden=next!=='possess';
     canvas.classList.toggle('zc-possessed',next==='possess');
-    if(next==='observe'){unlock();firstOrbit=true;lastUnitId=null;}
-    else{firstPose=true;lastUnitId=null;focusCanvas();}
-    if(camera.isPerspectiveCamera){camera.fov=next==='possess'?POSSESS_FOV:baseFov;camera.updateProjectionMatrix();}
+    if(next==='observe')unlock();else focusCanvas();
+    if(immediate||reducedMotion()){endTransition();applyView(next);}
+    else startTransition(next);
+  }
+  // Keep the camera still while darkening the old view. Cut only on a completely
+  // covered frame and then reveal, so neither direction traverses terrain, walls,
+  // or the selected unit. Wall time protects the brief transition on low FPS.
+  function advanceTransition(dt,unit){
+    if(!transition)return false;
+    if(mode==='possess'&&viewMode!=='possess'&&unit){aim=aimGoal=wrap(finite(unit.yaw));}
+    const t=transition;
+    t.elapsed=Math.max(t.elapsed+dt,(performance.now()-t.start)/1000);
+    if(t.stage==='cover'){
+      const p=limit(t.elapsed/Math.max(.015,COVER_TIME*(1-t.from)),0,1);
+      setFade(t.from+(1-t.from)*smoothStep(p));
+      if(t.target==='possess'&&!unit&&t.elapsed>.35){setMode('observe');return true;}
+      if(p<1||t.target==='possess'&&!unit)return true;
+      applyView(t.target);t.stage='reveal';t.from=1;t.elapsed=0;t.start=performance.now();
+      return false;
+    }
+    const p=limit(t.elapsed/Math.max(.015,REVEAL_TIME*t.from),0,1);
+    setFade(t.from*(1-smoothStep(p)));if(p>=1)endTransition();
+    return false;
   }
   function notifyAction(which){
+    if(!canAct())return;
     if(which==='attack')pendingAttack=true;else pendingPower=true;
+    const button=which==='attack'?attackBtn:powerBtn,ripple=button.querySelector('.zc-action-ripple');
+    if(overlay.classList.contains('zc-touch')&&ripple.animate&&!reducedMotion()){
+      ripple.getAnimations?.().forEach(a=>a.cancel());
+      ripple.animate([{opacity:.85,transform:'scale(.78)'},{opacity:0,transform:'scale(1.27)'}],{duration:210,easing:'cubic-bezier(.2,.55,.3,1)'});
+    }
     onAction?.(which);
   }
   function nudgeLook(dx,dy,kind){
@@ -187,7 +250,7 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
     bare.x=x;bare.y=y;
   }
   function pointerDown(e){
-    if(paused||destroyed||panelOpen||canType(e.target)||e.button===3||e.button===4)return;
+    if(!canAct()||canType(e.target)||e.button===3||e.button===4)return;
     if(e.pointerType==='mouse' && e.button>2)return;
     markInput(e.pointerType);
     if(mode==='possess')focusCanvas();
@@ -210,7 +273,7 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
     capture(canvas,e.pointerId);prevent(e);
   }
   function pointerMove(e){
-    const p=pointers.get(e.pointerId);if(paused||destroyed||panelOpen||!p)return;
+    const p=pointers.get(e.pointerId);if(!canAct()||!p)return;
     const x=e.clientX,y=e.clientY,dx=x-p.x,dy=y-p.y;
     if(Math.hypot(x-p.sx,y-p.sy) > (p.type==='mouse'?5:9))p.dragged=true;
     const pair=mode==='observe'&&p.type!=='mouse'?touchPair():[];
@@ -237,7 +300,7 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
     }
     if(mode==='possess'&&p.type!=='mouse')syncBare();
     // A completed two-finger gesture must not end as a placement / selection.
-    if(!cancelled && !paused && !panelOpen && mode==='observe' && p.role==='orbit' &&
+    if(!cancelled && canAct() && mode==='observe' && p.role==='orbit' &&
         !p.dragged && p.button===0 && Math.hypot(e.clientX-p.sx,e.clientY-p.sy)<(p.type==='mouse'?6:10))
       onTap?.(e.clientX,e.clientY);
     prevent(e);
@@ -247,26 +310,26 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
   listen(canvas,'pointercancel',e=>pointerEnd(e,true),CAPTURE_OPTS);
   listen(canvas,'lostpointercapture',e=>pointerEnd(e,true));
   listen(canvas,'contextmenu',prevent);
-  listen(canvas,'wheel',e=>{if(mode==='observe'&&!paused){prevent(e);const k=e.deltaMode===1?16:e.deltaMode===2?vHeight():1;radGoal=limit(radGoal*Math.exp(limit(e.deltaY*k*.00135,-1,1)),13,118);}},CAPTURE_OPTS);
-  listen(document,'mousemove',e=>{if(mode==='possess'&&document.pointerLockElement===canvas&&!paused&&!panelOpen)nudgeLook(e.movementX,e.movementY,'mouse');});
+  listen(canvas,'wheel',e=>{if(mode==='observe'&&canAct()){prevent(e);const k=e.deltaMode===1?16:e.deltaMode===2?vHeight():1;radGoal=limit(radGoal*Math.exp(limit(e.deltaY*k*.00135,-1,1)),13,118);}},CAPTURE_OPTS);
+  listen(document,'mousemove',e=>{if(mode==='possess'&&document.pointerLockElement===canvas&&canAct())nudgeLook(e.movementX,e.movementY,'mouse');});
   function handleControl(el,type){
     listen(el,'pointerdown',e=>{
-      if(mode!=='possess'||paused||panelOpen||e.button!==0)return;
+      if(mode!=='possess'||!canAct()||e.button!==0)return;
       markInput(e.pointerType);prevent(e);e.stopPropagation();capture(el,e.pointerId);
       buttonPtrs.set(e.pointerId,{el,type,x:e.clientX,y:e.clientY});el.classList.add('zc-engaged');notifyAction(type);
     },CAPTURE_OPTS);
-    listen(el,'pointermove',e=>{const p=buttonPtrs.get(e.pointerId);if(!p||p.el!==el||paused)return;
+    listen(el,'pointermove',e=>{const p=buttonPtrs.get(e.pointerId);if(!p||p.el!==el||!canAct())return;
       nudgeLook(e.clientX-p.x,e.clientY-p.y,e.pointerType);p.x=e.clientX;p.y=e.clientY;prevent(e);},CAPTURE_OPTS);
     const end=e=>{const p=buttonPtrs.get(e.pointerId);if(!p||p.el!==el)return;
       buttonPtrs.delete(e.pointerId);release(el,e.pointerId);el.classList.remove('zc-engaged');
       if(e.type!=='pointerup'&&![...buttonPtrs.values()].some(q=>q.type===type)){if(type==='attack')pendingAttack=false;else pendingPower=false;}
       prevent(e);};
     for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(el,event,end);
-    listen(el,'click',e=>{if(e.detail===0&&mode==='possess'&&!paused&&!panelOpen)notifyAction(type);});
+    listen(el,'click',e=>{if(e.detail===0&&mode==='possess'&&canAct())notifyAction(type);});
     listen(el,'contextmenu',prevent);
   }
   handleControl(attackBtn,'attack');handleControl(powerBtn,'ability');
-  listen(adjust,'click',()=>{setPanel(!panelOpen);});
+  listen(adjust,'click',()=>{if(!transition)setPanel(!panelOpen);});
   listen(ui.sens,'input',()=>{sens=limit(Number(ui.sens.value),.35,1.8);reflectPrefs();save();});
   listen(ui.size,'input',()=>{scale=limit(Number(ui.size.value),.8,1.25);reflectPrefs();save();});
   listen(ui.lock,'click',async()=>{
@@ -278,9 +341,10 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
   listen(window,'keydown',e=>{
     if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
     if(panelOpen&&e.code==='Escape'){setPanel(false);adjust.focus({preventScroll:true});prevent(e);return;}
-    if(!focused()||canType(e.target)||paused||panelOpen)return;
+    if(!focused()||canType(e.target)||panelOpen)return;
     if(!moveKeys.has(e.code)&&!shortcuts.has(e.code))return;
     if(mode==='possess'&&shortcuts.has(e.code)&&!e.repeat){prevent(e);clearGesture();unlock();onExit?.();return;}
+    if(!canAct()||e.repeat&&!down.has(e.code))return;
     if(mode==='observe'&&(shortcuts.has(e.code)||e.code==='Space'||e.code==='KeyE'))return;
     if(e.code==='Space'&&e.target?.closest?.('button,a[href]'))return;
     prevent(e);down.add(e.code);
@@ -294,7 +358,7 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
   listen(window,'pagehide',clearGesture);
   function getInput(){
     const safe={forward:0,strafe:0,yaw:aim,attack:false,ability:false};
-    if(mode!=='possess'||paused||panelOpen||!focused())return safe;
+    if(mode!=='possess'||!canAct()||!focused())return safe;
     let forward=joyForward+Number(down.has('KeyW')||down.has('ArrowUp'))-Number(down.has('KeyS')||down.has('ArrowDown'));
     let strafe=joyStrafe+Number(down.has('KeyD'))-Number(down.has('KeyA'));
     const norm=Math.max(1,Math.hypot(forward,strafe));forward/=norm;strafe/=norm;
@@ -308,24 +372,26 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
     if(destroyed)return;
     dt=limit(finite(dt,1/60),0,.12);
     const h=(x,z)=>heightAt?finite(heightAt(x,z),0):0;
-    if(mode==='possess'&&unit){
+    if(advanceTransition(dt,unit))return;
+    if(viewMode==='possess'&&unit){
       const fresh=firstPose||lastUnitId!==unit.id;
       if(fresh){
         aim=aimGoal=wrap(finite(unit.yaw));tilt=tiltGoal=.018;
         lastUnitId=unit.id;firstPose=false;
       }
-      if(!paused&&focused()&&!panelOpen)
+      if(canAct()&&focused())
         aimGoal=wrap(aimGoal+(Number(down.has('ArrowLeft'))-Number(down.has('ArrowRight')))*dt*1.65*sens);
       const t=relax(28,dt);aim=wrap(aim+wrap(aimGoal-aim)*t);tilt+=(tiltGoal-tilt)*t;
       const x=finite(unit.x),z=finite(unit.z),bodyHeight=finite(unit.height,TYPES.get(unit.type)?.height||1.8);
       const eye=h(x,z)+Math.max(.65,bodyHeight*.82),a=fresh?1:relax(36,dt);
       if(fresh){scratchX=x;scratchY=eye;scratchZ=z;}
       else{scratchX+=(x-scratchX)*a;scratchZ+=(z-scratchZ)*a;scratchY+=(eye-scratchY)*relax(14,dt);}
+      const clearance=Math.max(.5,bodyHeight*.54);scratchY=Math.max(scratchY,h(scratchX,scratchZ)+clearance);
       camera.position.set(scratchX,scratchY,scratchZ);
       lookAt.set(scratchX+Math.sin(aim)*Math.cos(tilt),scratchY+Math.sin(tilt),scratchZ+Math.cos(aim)*Math.cos(tilt));
       camera.lookAt(lookAt);
-    } else if(mode==='observe'){
-      if(!paused&&focused()&&!panelOpen){
+    } else if(viewMode==='observe'){
+      if(canAct()&&focused()){
         const f=Number(down.has('KeyW')||down.has('ArrowUp'))-Number(down.has('KeyS')||down.has('ArrowDown'));
         const r=Number(down.has('KeyD')||down.has('ArrowRight'))-Number(down.has('KeyA')||down.has('ArrowLeft'));
         let speed=dt*(radGoal*.35+4)/(Math.max(1,Math.hypot(r,f)));
@@ -338,17 +404,20 @@ export function createControls(canvas,camera,{onTap,onExit,onAction}={}) {
       orb=wrap(orb+wrap(orbGoal-orb)*x);elev+=(elevGoal-elev)*x;rad+=(radGoal-rad)*r;
       eyeGround+=(h(focusX,focusZ)-eyeGround)*(firstOrbit?1:relax(8,dt));firstOrbit=false;
       const radius=rad*Math.cos(elev);
-      camera.position.set(focusX+Math.sin(orb)*radius,eyeGround+Math.sin(elev)*rad,focusZ+Math.cos(orb)*radius);
+      const ox=focusX+Math.sin(orb)*radius,oz=focusZ+Math.cos(orb)*radius;
+      camera.position.set(ox,Math.max(eyeGround+Math.sin(elev)*rad,h(ox,oz)+2.1),oz);
       lookAt.set(focusX,eyeGround,focusZ);camera.lookAt(lookAt);
     }
   }
-  function reset(){setMode('observe');clearGesture();setPanel(false);resetOrbit();paused=false;firstPose=true;lastUnitId=null;aim=aimGoal=tilt=tiltGoal=0;update(0,null);}
+  function reset(){setMode('observe',{immediate:true});clearGesture();setPanel(false);resetOrbit();paused=false;overlay.classList.remove('zc-paused');firstPose=true;lastUnitId=null;aim=aimGoal=tilt=tiltGoal=0;update(0,null);}
   reset();
   return {update,getInput,setMode,reset,
+    getViewPossessedId:()=>viewMode==='possess'?lastUnitId:null,
+    isTransitioning:()=>transition!==null,
     getTouchScheme:()=>scheme,setTouchScheme,
     getSensitivity:()=>sens,setSensitivity(v){sens=limit(finite(Number(v),1),.35,1.8);reflectPrefs();save();},
-    setPaused(v){if(paused!==!!v){paused=!!v;clearGesture();if(paused)unlock();}},
-    dispose(){if(destroyed)return;destroyed=true;clearGesture();unlock();unsub.forEach(f=>f());observer?.disconnect();overlay.remove();canvas.classList.remove('zc-possessed');canvas.style.touchAction=oldTouch;
+    setPaused(v){if(paused!==!!v){paused=!!v;clearGesture();overlay.classList.toggle('zc-paused',paused);if(paused)unlock();else if(mode==='possess'&&!panelOpen)focusCanvas();}},
+    dispose(){if(destroyed)return;destroyed=true;clearGesture();unlock();unsub.forEach(f=>f());observer?.disconnect();fade.remove();overlay.remove();canvas.classList.remove('zc-possessed');canvas.style.touchAction=oldTouch;
       if(camera.isPerspectiveCamera){camera.fov=baseFov;camera.updateProjectionMatrix();}}
   };
 }

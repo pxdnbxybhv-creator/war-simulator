@@ -1,5 +1,9 @@
 import {UNIT_BY_ID, TEAM_CAP, MODERN_CAP} from './units.js';
 
+// Enough for a dense visual frame without retaining an entire battle. Every
+// tick can settle at most 360 figures; the complete newest settlement batch
+// is always at the trailing end of this bounded log.
+export const EVENT_HISTORY_LIMIT=1600;
 const HZ = 30, DT = 1/HZ, LIMIT=45, CELL=4, GRID=24, TAU=Math.PI*2;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const finite=(x,d=0)=>Number.isFinite(x)?x:d;
@@ -25,7 +29,8 @@ export class BattleSim {
     this._life=[0,0]; this._cost=[0,0]; this._tech=[0,0];
     this._orders=[null,null]; this._grid=Array.from({length:GRID*GRID},()=>[]);
     this._sides=[[],[]]; this._input=defaultInput(); this._fireTap=false; this._skillTap=false;
-    this._hurt=new Map();this._heal=new Map();
+    this._hurt=new Map();this._heal=new Map();this._hurtSources=new Map();this._healSources=new Map();
+    this.teamDamage=[0,0];this.teamHealing=[0,0];
     return this;
   }
   // Static game-board masks. Call once after a map change; masks contain no external data.
@@ -86,7 +91,7 @@ export class BattleSim {
     const id=this._seq++, salt=(Math.imul(id^this.seed,2654435761)>>>0)/4294967296;
     x=clamp(x,-LIMIT+t.radius,LIMIT-t.radius); z=clamp(z,-LIMIT+t.radius,LIMIT-t.radius);
     const u={id,type:t.id,team,x,z,y:finite(this.terrainHeight(x,z)),yaw:team===0?Math.PI:0,
-      hp:t.maxHp,maxHp:t.maxHp,armor:t.armor,magicResist:t.magicResist,damageType:t.damageType,alive:true,attackPulse:0,skillPulse:0,hitPulse:0,moveSpeed:0,
+      hp:t.maxHp,maxHp:t.maxHp,armor:t.armor,magicResist:t.magicResist,damageType:t.damageType,tier:t.tier,tierName:t.tierName,strengthScore:t.strengthScore,alive:true,attackPulse:0,skillPulse:0,hitPulse:0,moveSpeed:0,
       abilityName:t.abilityName,abilityCooldown:t.abilityCooldown,attackName:t.attackName,skillReadyIn:0,attackReadyIn:.26+salt*.3,attackReady:false,
       lastFeedback:null,lastAttackFeedback:null,lastSkillFeedback:null,actionFeedback:'',
       attackFx:null,skillFx:null,actionKind:null,actionId:null,actionPhase:1,actionImpact:0,
@@ -125,6 +130,14 @@ export class BattleSim {
     const u=this._byId.get(id); if(this.phase!=='battle'||!u?.alive)return false;
     this.possessedId=id;this.playerFeedback=null;this._input={...defaultInput(),yaw:u.yaw}; this._fireTap=this._skillTap=false; return true;
   }
+  clearInput() {
+    // Pause releases queued taps and held movement, but not possession nor
+    // an animation already accepted by a simulation tick.
+    const u=this._byId.get(this.possessedId);
+    this._input={...defaultInput(),yaw:u?.yaw??this._input.yaw};
+    this._fireTap=this._skillTap=false;
+    return this;
+  }
   setInput(input={}) {
     const old=this._input;
     let attack=Boolean(input.attack),ability=Boolean(input.ability);
@@ -138,7 +151,7 @@ export class BattleSim {
     this._effect('order',null,null,team,this._orders[team].x,this._orders[team].z);
     return true;
   }
-  getSummary() {return {alive:[...this._life],cost:[...this._cost],modern:[...this._tech],winner:this.winner,elapsed:this.elapsed};}
+  getSummary() {return {alive:[...this._life],cost:[...this._cost],modern:[...this._tech],winner:this.winner,elapsed:this.elapsed,teamDamage:[...this.teamDamage],teamHealing:[...this.teamHealing]};}
   step(dt) {
     if(this.phase!=='battle'||!Number.isFinite(dt)||dt<=0)return;
     this._acc+=Math.min(dt,.5);
@@ -166,17 +179,46 @@ export class BattleSim {
       ax:u?.x??x,az:u?.z??z,x,z,type:u?.type??null,archetype:u?._type?.archetype??null,
       skillName:u?.abilityName??null,...details});
   }
+  _recordSource(map,target,source) {
+    // Most targets receive one source per tick; allocate a set only for
+    // actual multi-source receipts.
+    const ids=map.get(target),id=source.id;
+    if(ids===undefined){map.set(target,id);return;}
+    if(typeof ids==='number'){
+      if(ids!==id)map.set(target,new Set([ids,id]));
+    }else ids.add(id);
+  }
   _damage(u,t,n) {
     if(!t?.alive||t.team===u.team)return 0;
     const shield=t.ward>0?.65:1, curse=t.curse>0?1.12:1;
     const defense=u.damageType==='magic'?t.magicResist:t.armor; n=Math.max(0,n*(1-defense))*shield*curse;
     this._hurt.set(t,(this._hurt.get(t)||0)+n);
+    if(n>0)this._recordSource(this._hurtSources,t,u);
     u._damage+=n;return n;
   }
   _restore(u,t,n) {
     if(!t?.alive||t.team!==u.team)return 0;
     const amount=Math.max(0,Math.min(t.maxHp-t.hp-(this._heal.get(t)||0),n));
-    this._heal.set(t,(this._heal.get(t)||0)+n);u._healing+=amount;return amount;
+    this._heal.set(t,(this._heal.get(t)||0)+n);if(n>0)this._recordSource(this._healSources,t,u);u._healing+=amount;return amount;
+  }
+  // Canonical HP events: one net change per target per fixed simulation tick.
+  // An action event such as clash/skill is a visual receipt and its raw impact
+  // may exceed remaining HP. Only these damage/heal events represent actual
+  // final loss or gain, after every simultaneous effect and the HP clamp.
+  _settleHP(u) {
+    if(this._hurt.has(u))u.hitPulse=1;
+    const before=u.hp,after=clamp(before+(this._heal.get(u)||0)-(this._hurt.get(u)||0),0,u.maxHp);
+    u.hp=after;
+    if(after===before)return;
+    const hurt=after<before,amount=Math.abs(after-before),sourceTeam=hurt?1-u.team:u.team;
+    const ids=(hurt?this._hurtSources:this._healSources).get(u);
+    const sourceIds=typeof ids==='number'?[ids]:ids?[...ids]:[];
+    const source=sourceIds.length===1?this._byId.get(sourceIds[0]):null;
+    (hurt?this.teamDamage:this.teamHealing)[sourceTeam]+=amount;
+    this._effect(hurt?'damage':'heal',source,u,sourceTeam,u.x,u.z,{
+      amount,sourceTeam,targetTeam:u.team,sourceIds,hpBefore:before,hpAfter:after,
+      y:u.y,height:u._type.height,labelY:u.y+u._type.height+.18,targetType:u.type
+    });
   }
   _reach(u,e) {return u._type.range+e._type.radius*.7;}
   _aim(u) {
@@ -354,7 +396,7 @@ export class BattleSim {
   }
   _tick(){
     this.elapsed=++this._time*DT;
-    this._hurt.clear();this._heal.clear();this._index();
+    this._hurt.clear();this._heal.clear();this._hurtSources.clear();this._healSources.clear();this._index();
     for(const u of this.units) {
       if(!u.alive) continue;
       u.attackPulse=Math.max(0,u.attackPulse-DT*2.8);u.hitPulse=Math.max(0,u.hitPulse-DT*4);u.skillPulse=Math.max(0,u.skillPulse-DT*1.7);
@@ -422,11 +464,10 @@ export class BattleSim {
       else if(!this.isObstacle(nx,u.z))u.x=nx;
       else if(!this.isObstacle(u.x,nz))u.z=nz;
       u.y=finite(this.terrainHeight(u.x,u.z));
-      if(this._hurt.has(u))u.hitPulse=1;
-      u.hp=clamp(u.hp+(this._heal.get(u)||0)-(this._hurt.get(u)||0),0,u.maxHp);
+      this._settleHP(u);
       if(u.hp<=0){u.alive=false;u.moveSpeed=0;u.attackPulse=0;this._life[u.team]--;this._effect('out',u);if(this.possessedId===u.id)this.setPossessed(null);}
     }
-    if(this.events.length>300)this.events.splice(0,this.events.length-200);
+    if(this.events.length>EVENT_HISTORY_LIMIT)this.events.splice(0,this.events.length-EVENT_HISTORY_LIMIT);
     if(!this._life[0]||!this._life[1]||this.elapsed>=240){
       this.phase='over';
       if(!this._life[0]&&!this._life[1])this.winner='draw';

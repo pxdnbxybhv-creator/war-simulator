@@ -43,7 +43,7 @@ export function createArcadeAudio(){
      if(!enabled||!ctx||ctx.state!=='running')continue;
      const near=possessedId!=null&&(e.sourceId===possessedId||e.targetId===possessedId);
      if(!near&&(count>=2||now-lastPlay<90))continue;
-     if(/feedback|cooldown|no_effect|request|invalid/.test(e.kind))continue;
+     if(!['clash','hit','strike','swing','miss','basic_miss','bloom','frost','hex','mend','skill','arc','ranged','out','order'].includes(e.kind))continue;
      cue(e.kind,near);count++;lastPlay=now;
    }
  }

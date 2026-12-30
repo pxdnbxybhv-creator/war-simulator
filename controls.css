@@ -51,3 +51,17 @@
 @media(max-width:640px){.zc-touch .zc-touch-legend{font-size:10px;padding:3px 5px}.zc-touch .zc-foot{bottom:max(5px,env(safe-area-inset-bottom))}.zc-touch .zc-adjust{min-height:40px;padding-inline:7px}}
 @media(max-height:480px){.zc-touch .zc-stick{left:calc(env(safe-area-inset-left,0px) + 68px);top:calc(100% - env(safe-area-inset-bottom,0px) - 67px);width:calc(90px * var(--zc-scale))}.zc-touch .zc-action-bank{right:max(16px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));gap:9px}.zc-emblem{width:calc(56px * var(--zc-scale))}.zc-main-action{width:calc(64px * var(--zc-scale))}.zc-power{margin-bottom:13px}.zc-calibrate{max-height:calc(100dvh - 84px)}.zc-touch .zc-touch-legend{font-size:10px;padding:3px 7px}}
 @media(prefers-reduced-motion:reduce){.zc-emblem.zc-engaged{transform:none}}
+/* V0.3: short canvas-only fade masks view cuts, never interpolating through geometry. */
+.zc-view-fade{position:absolute;inset:0;z-index:1;pointer-events:none;background:#101922;opacity:0;will-change:opacity}
+.zc-view-fade[hidden]{display:none}
+.zc-emblem{transition:transform 120ms cubic-bezier(.2,.65,.3,1),filter 100ms ease,border-color 100ms ease}
+.zc-stick{transition:opacity 140ms ease,border-color 120ms ease,box-shadow 120ms ease}
+.zc-stick.zc-engaged{border-color:#b5ecff;box-shadow:0 0 0 3px #62d6ff25,inset 0 0 24px #62d6ff31}
+.zc-action-ripple{position:absolute;inset:2px;border:2px solid currentColor;border-radius:50%;pointer-events:none;opacity:0;color:#9de7ff;transform-origin:center;will-change:opacity,transform}
+.zc-main-action .zc-action-ripple{color:#ffc1a5}
+.zc-control-layer .zc-action-bank,.zc-control-layer .zc-stick{transition:opacity 130ms ease}
+.zc-control-layer.zc-paused .zc-action-bank,.zc-control-layer.zc-paused .zc-stick,.zc-control-layer.zc-changing .zc-action-bank,.zc-control-layer.zc-changing .zc-stick{opacity:.36}
+.zc-changing .zc-emblem,.zc-changing .zc-adjust,.zc-paused .zc-emblem{pointer-events:none}
+.zc-scheme-list button,.zc-adjust{transition:background-color 100ms ease,transform 100ms ease,border-color 100ms ease}
+.zc-scheme-list button:active,.zc-adjust:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){.zc-control-layer *{transition:none!important;animation:none!important}.zc-scheme-list button:active,.zc-adjust:active{transform:none}.zc-view-fade{will-change:auto}}

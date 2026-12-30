@@ -6,7 +6,8 @@ HARNESS="""<!doctype html><meta name="viewport" content="width=device-width,init
 import {createControls,stickAxes} from '/controls.js';import {PerspectiveCamera,Vector3} from '/vendor/three.module.min.js';
 window.cam=new PerspectiveCamera(48,1,0.1,400); window.taps=[];window.actions=[];window.exitCount=0;window.unit={x:4,z:8,id:1,type:'giant',yaw:0};
 window.c=createControls(field,cam,{onTap:(x,y)=>taps.push([x,y]),onAction:a=>actions.push(a),onExit:()=>{window.exitCount++; c.setMode('observe');}});
-window.tick=(n=1)=>{for(let i=0;i<n;i++)c.update(1/60,unit,()=>2);};window.possess=()=>{c.setMode('possess');tick()};
+window.tick=(n=1)=>{for(let i=0;i<n;i++)c.update(1/60,unit,()=>2);};window.possess=()=>{c.setMode('possess');tick(30)};
+window.transitionFrames=()=>{const frames=[];while(c.isTransitioning()&&frames.length<60){tick();frames.push({id:c.getViewPossessedId(),y:cam.position.y,alpha:Number(document.querySelector('.zc-view-fade').style.opacity),active:c.isTransitioning()});}return frames;};
 window.pose=()=>{const v=new Vector3;cam.getWorldDirection(v);return [...cam.position.toArray(),...v.toArray()]};
 window.mathCheck=()=>[stickAxes(0,-41,41),stickAxes(0,0,41),stickAxes(200,200,41)];window.ready=true;
 </script>"""
@@ -34,16 +35,22 @@ def run():
       assert ev('taps.length')==1 and abs(ev('pose()[0]'))>2
       m.wheel(0,-330);page.wait_for_timeout(60);ev('tick(60)');assert ev('Math.hypot(...pose().slice(0,3))')<73
       ev('c.reset()');assert abs(ev('pose()[2]')-58)<.001;groups+=1
-      ev('possess()');assert ev('Math.abs(pose()[1]-(4.65*.82+2))<.001 && pose()[5]>.99 && cam.fov===57')
+      old=ev('pose()');ev("c.setMode('possess')");assert ev('c.isTransitioning() && c.getViewPossessedId()===null') and ev('pose()')==old
+      k.down('w');k.press('e');k.up('w');assert ev('c.getInput().forward===0&&!c.getInput().ability')
+      f=ev('transitionFrames()');cut=next(x for x in f if x['id']==1);assert cut['alpha']==1 and any(0<x['alpha']<1 for x in f);assert not f[-1]['active'] and f[-1]['alpha']==0
+      assert ev('Math.abs(pose()[1]-(4.65*.82+2))<.001 && pose()[5]>.99 && cam.fov===57')
       k.down('w');k.down('d');i=ev('c.getInput()');assert math.isclose(i['forward'],i['strafe']) and math.isclose(math.hypot(i['forward'],i['strafe']),1)
       k.up('d');k.up('w');k.down('e');assert ev('c.getInput().ability');k.up('e')
       m.move(460,320);m.down(button='right');m.move(560,320,steps=6);ev('tick(30)');assert ev('c.getInput().yaw')<-.04
       m.down(button='left');assert ev('c.getInput().attack');m.up(button='left');page.wait_for_timeout(160);assert not ev('c.getInput().attack');m.up(button='right')
       k.down('w');ev('window.dispatchEvent(new Event("blur"))');assert ev('c.getInput().forward')==0;k.up('w');groups+=1
-      k.down('w');ev('c.setPaused(true)');assert ev('c.getInput().forward')==0;k.up('w');ev('c.setPaused(false)')
+      k.down('w');k.press('e');ev('c.setPaused(true)');assert ev('c.getInput().forward===0&&!c.getInput().ability');ev('c.setPaused(false)');ev("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW',repeat:true,bubbles:true}))");assert ev('c.getInput().forward===0&&!c.getInput().ability');k.up('w')
       ev("c.setSensitivity(9)");assert ev('c.getSensitivity()')==1.8
       page.locator('.zc-adjust').click();assert page.locator('.zc-calibrate').is_visible();k.press('Escape');assert ev('exitCount===0')
-      k.press('v');assert ev('exitCount===1 && cam.fov===48') and not page.locator('.zc-control-layer').is_visible();groups+=1
+      k.down('w');k.press('e');yaw=ev('c.getInput().yaw');k.press('v');assert ev('exitCount===1&&c.isTransitioning()&&c.getViewPossessedId()===1&&c.getInput().forward===0&&!c.getInput().ability') and not page.locator('.zc-control-layer').is_visible()
+      f=ev('transitionFrames()');cut=next(x for x in f if x['id'] is None);assert cut['alpha']==1 and not f[-1]['active'];assert ev('cam.fov===48');direction=ev('pose().slice(3)');assert math.hypot(direction[0],direction[2])>.2;assert (math.sin(yaw)*direction[0]+math.cos(yaw)*direction[2])>0;k.up('w');groups+=1
+      # Respect reduced-motion; never prolong a view cut for users who disable animation.
+      reduced=browser.new_context(reduced_motion='reduce');rm=reduced.new_page();rm.on('pageerror',lambda e:errors.append(str(e)));rm.goto(url);rm.wait_for_function('ready');rm.evaluate("c.setMode('possess');tick()");assert rm.evaluate("!c.isTransitioning()&&c.getViewPossessedId()===1&&document.querySelector('.zc-view-fade').hidden");reduced.close();groups+=1
       # Real multi-touch protocol, not just one emulated click.
       ctx=browser.new_context(viewport={'width':1112,'height':834},has_touch=True,is_mobile=True,device_scale_factor=1)
       tab=ctx.new_page();tab.on('pageerror',lambda e:errors.append(str(e)));tab.goto(url);tab.wait_for_function('window.ready===true');ev=tab.evaluate
@@ -82,5 +89,5 @@ def run():
       tab.reload();tab.wait_for_function('window.ready===true');assert ev('c.getTouchScheme()')=='single-move';groups+=1
       ev('c.dispose()');assert ev('document.querySelector(".zc-control-layer")===null');assert not errors,errors;groups+=1
       browser.close()
-    host.shutdown();print(f'PASS {groups} groups: joystick math, observer gestures, FPS input/chords, accessibility, iPad pinch, both literal gesture schemes, explicit dual-thumb, low-FPS tap latches, persistence, disposal.')
+    host.shutdown();print(f'PASS {groups} groups: joystick math, observer gestures, FPS input/chords, accessibility, iPad pinch, both literal gesture schemes, explicit dual-thumb, low-FPS tap latches, persistence, smooth covered view cuts, pause safety, reduced motion, disposal.')
 if __name__=='__main__':run()

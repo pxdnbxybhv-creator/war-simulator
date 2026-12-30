@@ -12,13 +12,14 @@ function event(kind,u,t){return {id:++seq,kind,sourceId:u?.id??null,targetId:t?.
 for(const u of units){const t=units[u.id%units.length];events.push(event('skill',u,t));events.push(event('arc',u,t));}
 fx.update(events,units,.016,()=>0,1);
 let stats=fx.stats();assert(stats.processed===64&&stats.count>0&&stats.count<=stats.capacity);
-assert(stats.drawCalls<=11);
-assert(stats.active.snow>0&&stats.active.hex>0&&stats.active.cross>0&&stats.active.shield>0&&stats.active.slash>0);
+assert(stats.drawCalls<=8);
+assert(stats.active.snow>0&&stats.active.glow>0&&stats.active.cross>0&&stats.active.shield>0&&stats.active.slash>0);
+assert(!Object.keys(stats.active).some(k=>['ring','rune','fracture','hex'].includes(k)),'No ground-wave particle pools');
 const old=stats.spawned;
 fx.update(events,units,.016,()=>0,1);assert.equal(fx.stats().spawned,old);
 for(let b=0;b<30;b++){
  const next=units.flatMap((u,i)=>[event('clash',u,units[(i+1)%units.length]),event('bloom',u,units[(i+1)%units.length])]);
- fx.update(next,units,.016,()=>0,null);assert(fx.stats().count<=stats.capacity);assert(fx.stats().drawCalls<=11);
+ fx.update(next,units,.016,()=>0,null);assert(fx.stats().count<=stats.capacity);assert(fx.stats().drawCalls<=8);
  for(const m of fx.group.children){assert(m.count<=m.instanceMatrix.count);assert(m.instanceMatrix.array.subarray(0,m.count*16).every(Number.isFinite));}
 }
 const noMore=[{id:seq}];

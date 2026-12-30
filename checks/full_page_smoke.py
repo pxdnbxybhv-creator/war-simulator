@@ -58,7 +58,7 @@ def run():
           clicked(p,'[data-act="pause"]');await_condition(p,f'W.state.elapsed>{start}')
           passed('clear, re-deploy, start and pause/resume')
           touch_unit(p,None,0);await_condition(p,'W.sim.possessedId!=null');assert p.locator('.zc-control-layer').is_visible()
-          await_condition(p,'W.camera.position.y>0.2 && W.camera.position.y<8');print('FPS eye',p.evaluate('W.camera.position.y'),flush=True)
+          await_condition(p,'W.camera.position.y>0.2 && W.camera.position.y<8 && document.querySelector(".zc-view-fade").hidden');print('FPS eye',p.evaluate('W.camera.position.y'),flush=True)
           yaw0=p.evaluate('W.camera.getWorldDirection(new T.Vector3()).toArray()');p.mouse.move(720,420);p.mouse.down(button='right');p.mouse.move(920,420,steps=4);p.mouse.up(button='right')
           await_condition(p,f'Math.abs(W.camera.getWorldDirection(new T.Vector3()).x-({yaw0[0]}))>.03')
           p0=p.evaluate('W.sim.units.find(u=>u.id===W.sim.possessedId).z');p.keyboard.down('w');p.wait_for_timeout(900);p.keyboard.up('w');assert abs(p.evaluate('W.sim.units.find(u=>u.id===W.sim.possessedId).z')-p0)>.03
@@ -82,7 +82,7 @@ def run():
       await_condition(p,f'W.camera.position.length()<{cam0-2}');assert state(p)['alive']==before
       passed('iPad two-finger observer pinch zoom without placement')
       clicked(p,'[data-act="start"]');touch_unit(p,ctx,0);await_condition(p,'W.sim.possessedId!=null');assert p.locator('.zc-control-layer').is_visible() and p.locator('.zc-stick').is_visible()
-      await_condition(p,'W.camera.position.y>0.2&&W.camera.position.y<8')
+      await_condition(p,'W.camera.position.y>0.2&&W.camera.position.y<8&&document.querySelector(".zc-view-fade").hidden')
       pos0=p.evaluate('W.sim.units.find(u=>u.id===W.sim.possessedId).x');yaw=p.evaluate('W.camera.getWorldDirection(new T.Vector3()).x')
       r=p.locator('.zc-stick').bounding_box();jx=r['x']+r['width']/2;jy=r['y']+r['height']/2
       touch('touchStart',[(0,jx,jy)]);touch('touchMove',[(0,jx+30,jy-66)]);touch('touchStart',[(0,jx+30,jy-66),(1,740,405)]);touch('touchMove',[(0,jx+30,jy-66),(1,650,406)]);

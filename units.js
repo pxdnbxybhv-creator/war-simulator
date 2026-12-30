@@ -31,13 +31,13 @@ const guilds=[
  ['flint','焰步剑士','powder','blade',100,80,4.66,1.9,22,.82,.44,1.82,'#e59869','焰步',6,'mend','炫火在脚边绽开，流步和微量恢复同时生效。'],
  ['smokesuit','雾盾卫','powder','guard',95,150,3.60,1.85,16,.89,.51,1.85,'#a4a894','烟云衣',7,'haste','雾袍展开后会提速并提供护符；适合需要早到的场合。'],
  ['gong','金锣手','powder','bell',145,132,2.95,7.80,14,1.22,.52,1.88,'#d2aa66','金声',10,'mend','金锣保护身旁友军，也慢慢修补自己肩上的旧裂纹。'],
- ['firebird','焰火鸢师','powder','pulse',275,119,3.75,12.95,27,.97,.50,1.92,'#e9b96e','火树银花',8,'haste','以焰火纸鸢传递弧光；彩焰回跳后，鸢师短时提速。'],
+ ['firebird','焰火鸢师','powder','pulse',275,137,3.75,12.95,29,.97,.50,1.92,'#e9b96e','火树银花',8,'haste','以焰火纸鸢传递弧光；彩焰回跳后，鸢师短时提速。'],
  ['thorn','荆棘法师','magic','bow',105,78,3.4,11.25,19,1.04,.43,1.80,'#b596aa','绽棘',7,'mark','会连跳的花苞让主目标短时易伤。'],
  ['sage','潮汐贤者','magic','oracle',205,133,2.85,8.75,13,1.27,.51,1.98,'#9bc1bd','回潮',8,'mend','恢复周围伤员的同时，潮纹还会抚平自己的伤痕。'],
  ['mirror','镜盾法师','magic','prism',235,215,2.65,7.50,22,1.35,.58,2.07,'#aea0d6','映廊',8,'mend','在镜廊内为队友布下薄盾，并恢复自身少量生命。'],
  ['wisp','月光精灵','magic','blade',90,60,5.40,1.65,17,.68,.34,1.58,'#9ecfd1','月步',5,'slow','月光使精灵步伐变快，身边的选中对手却会慢下来。'],
  ['golem','琉璃傀儡','magic','giant',450,555,2.68,3.65,50,1.52,1.05,4.21,'#80c2c0','晶潮',10,'slow','琉璃晶潮伴随地鸣；被标记的对手短时迟缓。'],
- ['elk','银枝鹿骑士','magic','mammoth',335,345,3.70,3.15,38,1.30,.94,3.14,'#a9b7d2','霜枝',8,'veil','霜枝迟缓附近单位，免伤护符则暂时庇护鹿王。'],
+ ['elk','银枝鹿骑士','magic','mammoth',335,365,3.70,3.15,41,1.30,.94,3.14,'#a9b7d2','霜枝',8,'veil','霜枝迟缓附近单位，免伤护符则暂时庇护鹿王。'],
  ['eclipse','蚀梦法师','magic','hex',190,77,3.50,12.15,15,1.53,.43,1.90,'#b78db3','蚀梦',10,'mend','靠月蚀印记撼动大个子，再收回一小束生命。']
 ];
 const base=Object.fromEntries(entries.map(row=>[row[0],row]));
@@ -91,9 +91,29 @@ function actionText(a,damage,range,period,hp,rider,damageType,skillCD){
  const aimSkill=['bow','frost','hex','spark','pulse'].includes(a);
  return {attackName:names[a],attackDescription:names[a]+'：'+general+(extra[a]||''),skillDescription:skill[a]+(bonus[rider]||'')+(aimSkill?'需要正面、行动距离内可选中的对手。':'')+`成功释放冷却 ${skillCD} 秒。`};
 }
+// A relative individual-power guide from the existing abstract arcade stats.
+// It is not a duel win rate or a multiplier. Team healing/ward/area synergy is
+// deliberately not fully priced into individual strength; each roster role
+// retains its existing cost and all gameplay numbers.
+const TIER_NAMES=['基础','进阶','精锐','英雄','传奇'];
+function strengthOf(u){
+ const a=u.archetype;
+ const basic=u.damage+(a==='hex'?9:0);
+ const skillDamage=['giant','mammoth','frost','spark'].includes(a)?u.damage*.89:
+   ['bow','pulse'].includes(a)?u.damage*.92:a==='hex'?14:a==='blade'?u.damage*.55:0;
+ const selfMend=(a==='oracle'?27+14:0)+(u.rider==='mend'?Math.max(8,u.maxHp*.065):0);
+ const wardTime=a==='guard'?3.8:a==='bell'?2.6:a==='prism'?4:u.rider==='veil'?1.8:0;
+ const sustain=a==='oracle'?1+(14/u.cooldown+27/u.abilityCooldown)/8:1;
+ const effectiveVitality=(u.maxHp+selfMend)*sustain/(1-(u.armor+u.magicResist)/2-Math.min(.55,wardTime/u.abilityCooldown)*.23);
+ const output=basic/u.cooldown+skillDamage/u.abilityCooldown;
+ const strengthScore=Math.round(100*Math.sqrt(effectiveVitality/120*output/16)*(1+Math.min(.16,u.range*.012))*(.92+u.speed*.022));
+ const tier=strengthScore<105?1:strengthScore<150?2:strengthScore<220?3:strengthScore<320?4:5;
+ return {tier,tierName:TIER_NAMES[tier-1],strengthScore};
+}
 export const UNIT_TYPES = Object.freeze(original.concat(variants).map(([id,name,era,kind,cost,maxHp,speed,range,damage,cooldown,radius,height,color,abilityName,abilityCooldown,description,archetype,rider]) => {
  const [ar,mr,damageType]=wards[id];
- return Object.freeze({id,name,era,kind,cost,maxHp,speed,range,damage,cooldown,radius,height,color,abilityName,abilityCooldown,description,archetype,rider,armor:ar/100,magicResist:mr/100,damageType,...actionText(archetype,damage,range,cooldown,maxHp,rider,damageType,abilityCooldown)});
+ const unit={id,name,era,kind,cost,maxHp,speed,range,damage,cooldown,radius,height,color,abilityName,abilityCooldown,description,archetype,rider,armor:ar/100,magicResist:mr/100,damageType,...actionText(archetype,damage,range,cooldown,maxHp,rider,damageType,abilityCooldown)};
+ return Object.freeze({...unit,...strengthOf(unit)});
 }));
 export const UNIT_BY_ID = Object.freeze(Object.fromEntries(UNIT_TYPES.map(t=>[t.id,t])));
 export const TEAM_CAP = 180;
